@@ -1,4 +1,27 @@
-
-*.o
+# Clean base ROMs & generated builds (copyrighted binaries)
+base/
 *.nes
+*.o
 *.sym
+*.ips
+*.bps
+
+# Local Ghidra project files & lock files
+ghidra/
+*.gpr
+*.rep/
+
+# Local Windows assembler binaries (each contributor installs their own)
+tools/bin/
+
+# Temporary scripts / scratch logs
+*.log
+*.tmp
+
+# Windows & IDE metadata
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.project
+*.cproject
