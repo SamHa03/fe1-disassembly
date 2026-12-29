@@ -792,7 +792,12 @@ Neg:
 @end:
     /* C5BF 60       */ rts
 
-FUNC_C5C0:
+; Purpose: Split one byte into two right-aligned nibbles.
+; Inputs: A = byte. No input flags.
+; Outputs: A = high nibble, Y = low nibble. C = original bit 3.
+; Side effects: Tail-jumps to Lsr4. N clears, Z reflects A.
+; Preserves X and V. Uses one temporary stack byte.
+split_nibbles:
     /* C5C0 48       */ pha
 
     ; Y = lo nibble
@@ -804,7 +809,11 @@ FUNC_C5C0:
     ; A = hi nibble
     /* C5C5 4C 9A C3 */ jmp Lsr4
 
-FUNC_C5C8:
+; Purpose: Extract three decimal digits by repeated subtraction.
+; Inputs: A = unsigned byte. No input flags.
+; Outputs: A = hundreds, X = tens, Y = ones (each unpacked).
+; Side effects: Uses one stack byte. C set, N/V clear, Z reflects hundreds.
+unpack_u8_decimal:
     /* C5C8 A0 FF    */ ldy #-1
 
 -:
@@ -839,18 +848,16 @@ FUNC_C5C8:
     /* C5E0 A8       */ tay
     /* C5E1 68       */ pla
 
-    ; A = A / 100 ; 3rd decimal digit
-    ; X = A / 10  ; 2nd decimal digit
-    ; Y = A % 10  ; 1st decimal digit
-
     /* C5E2 60       */ rts
 
-FUNC_C5E3:
-    ; Input:
-    ; - R00:R02:R04 : 24bit number
-    ; Output:
-    ; - R00:R01:R02:R03:R04 : decimal digits
-
+; Purpose: Extract five decimal places by repeated subtraction.
+; Inputs: Unsigned value in zR00 (low), zR02 (middle), zR04 (high).
+; No input flags. Five individual digits require a value below 100000.
+; Outputs: zR00..zR04 = ones through ten-thousands. The last byte is
+; the quotient by 10000 modulo 256. A = zR04, X = tens, Y preserved.
+; Side effects: Overwrites zR00..zR05, using odd bytes for trial backups
+; and three stack bytes for quotients. C/V clear, N/Z reflect A.
+unpack_decimal_5_digits:
     /* C5E3 A2 FF    */ ldx #-1
 
 -:
@@ -972,7 +979,12 @@ FUNC_C5E3:
 
     /* C676 60       */ rts
 
-FUNC_C677:
+; Purpose: Add two packed two-digit BCD values using binary arithmetic.
+; Inputs: A and zR03 each hold $00..$99 with valid digits. C adds one if set.
+; Outputs: A = packed sum modulo 100. C set on decimal carry.
+; Side effects: FUNC_C6BA splits A into zR01/zR02 without changing C.
+; zR02 then holds the partial sum. N/Z/V clobbered. X, Y and zR03 preserved.
+add_packed_bcd:
     /* C677 20 BA C6 */ jsr FUNC_C6BA
 
     /* C67A 65 01    */ adc zR01
@@ -1001,7 +1013,13 @@ FUNC_C677:
 
     /* C697 60       */ rts
 
-FUNC_C698:
+; Purpose: Subtract packed BCD A from packed BCD zR03.
+; Inputs: Two valid digits per byte. Clear C subtracts one extra.
+; Outputs: A = packed difference modulo 100. C set if no decimal borrow.
+; Side effects: FUNC_C6BA preserves input C. zR01 holds the result units,
+; zR02 the subtrahend tens adjusted for borrow. N/Z reflect A, V clobbered.
+; Preserves X, Y and zR03.
+subtract_packed_bcd:
     /* C698 20 BA C6 */ jsr FUNC_C6BA
 
     /* C69B E5 01    */ sbc zR01
