@@ -1,6 +1,15 @@
 
-FUNC_CAAA:
-    /* CAAA AD 01 03 */ lda wUnk0301
+; Purpose: Resolve the prepared two-slot fight in WRAM, including follow-up and EXP.
+; Inputs: wFightResolved, wFightFirstSlot and battle stats/items. No register
+; or flag inputs. Slot 0 receives EXP even when slot 1 acts first.
+; Outputs: Return immediately if already resolved. Otherwise prepare effects
+; and rolls. A nonzero wFightSkipExchangeCount skips strikes and completion.
+; Normal finish sets wFightResolved and A to 1 (N/Z clear).
+; Side effects: Changes battle HP, uses, rolls, RNG, growth results and scratch.
+; Clobbers A/X/Y and N/Z/C/V. Faster slot gets one follow-up unless tied
+; or slot 0 is faster with depleted uses. No direct PPU or mapper writes.
+resolve_fight_exchange:
+    /* CAAA AD 01 03 */ lda wFightResolved
     /* CAAD F0 01    */ beq @LOC_CAB0
 
     /* CAAF 60       */ rts
@@ -17,12 +26,12 @@ FUNC_CAAA:
     /* CABC 20 2F CF */ jsr FUNC_CF2F
 
     /* CABF A9 00    */ lda #0
-    /* CAC1 8D 48 03 */ sta wUnk0348
+    /* CAC1 8D 48 03 */ sta wFightFollowUp
 
-    /* CAC4 AD 03 03 */ lda wUnk0303
+    /* CAC4 AD 03 03 */ lda wFightSkipExchangeCount
     /* CAC7 D0 7C    */ bne @end
 
-    /* CAC9 AD 02 03 */ lda wUnk0302
+    /* CAC9 AD 02 03 */ lda wFightFirstSlot
     /* CACC D0 17    */ bne @LOC_CAE5
 
     /* CACE 20 45 CF */ jsr FUNC_CF45
@@ -47,8 +56,8 @@ FUNC_CAAA:
     /* CAEB D0 0A    */ bne @LOC_CAF7
 
     /* CAED A9 00    */ lda #0
-    /* CAEF 8D 55 03 */ sta wUnk0355
-    /* CAF2 8D 56 03 */ sta wUnk0355+1
+    /* CAEF 8D 55 03 */ sta wFightDevilRecoil
+    /* CAF2 8D 56 03 */ sta wFightDevilDamage
 
     /* CAF5 F0 3A    */ beq @attacker_dies
 
@@ -70,7 +79,7 @@ FUNC_CAAA:
 
 @defender_followsup:
     /* CB0E A9 02    */ lda #2
-    /* CB10 8D 48 03 */ sta wUnk0348
+    /* CB10 8D 48 03 */ sta wFightFollowUp
 
     /* CB13 20 4C CF */ jsr FUNC_CF4C
 
@@ -80,11 +89,11 @@ FUNC_CAAA:
     /* CB1B D0 1D    */ bne @nobody_dies
 
 @attacker_followsup:
-    /* CB1D AD 58 03 */ lda wUnk0358
+    /* CB1D AD 58 03 */ lda wFightUsesDepleted
     /* CB20 D0 18    */ bne @nobody_dies
 
     /* CB22 A9 01    */ lda #1
-    /* CB24 8D 48 03 */ sta wUnk0348
+    /* CB24 8D 48 03 */ sta wFightFollowUp
 
     /* CB27 20 45 CF */ jsr FUNC_CF45
 
@@ -102,19 +111,26 @@ FUNC_CAAA:
     /* CB37 4C 3D CB */ jmp @end_fight
 
 @nobody_dies:
-    /* CB3A 20 73 CB */ jsr FUNC_CB73
+    /* CB3A 20 73 CB */ jsr award_damage_exp
 
 @end_fight:
-    /* CB3D 20 46 CB */ jsr FUNC_CB46
+    /* CB3D 20 46 CB */ jsr finalize_follow_up_hp_and_priest_exp
 
     /* CB40 A9 01    */ lda #1
-    /* CB42 8D 01 03 */ sta wUnk0301
+    /* CB42 8D 01 03 */ sta wFightResolved
 
 @end:
     /* CB45 60       */ rts
 
-FUNC_CB46:
-    /* CB46 AD 48 03 */ lda wUnk0348
+; Purpose: Keep zero first-round HP on the follow-up target and check priest EXP.
+; Inputs: wFightFollowUp (0..2), wFightFirstRoundHp, wFightFirstSlot,
+; slot 0 class and current HP. No register or flag inputs.
+; Outputs: For 1/2, target = (selector - 1) XOR 1. Only copy a zero HP byte.
+; If slot 1 went first and slot 0 is a living priest, clear wUnk0328
+; and call FightCheckForLevelGain with the existing EXP award.
+; Side effects: May update growth results, RNG and scratch. A/X/Y, N/Z/C/V volatile.
+finalize_follow_up_hp_and_priest_exp:
+    /* CB46 AD 48 03 */ lda wFightFollowUp
     /* CB49 F0 0E    */ beq @LOC_CB59
 
     /* CB4B AA       */ tax ; X = 1 or 2
@@ -123,7 +139,7 @@ FUNC_CB46:
     /* CB4E 49 01    */ eor #1
     /* CB50 AA       */ tax
 
-    /* CB51 BD 36 03 */ lda wFight0336, X
+    /* CB51 BD 36 03 */ lda wFightFirstRoundHp, X
     /* CB54 D0 03    */ bne @LOC_CB59
 
     /* CB56 9D 34 03 */ sta wFightCurrentHp, X
@@ -134,7 +150,7 @@ FUNC_CB46:
     /* CB5C C9 13    */ cmp #JID_PRIEST
     /* CB5E D0 12    */ bne @LOC_CB72
 
-    /* CB60 AD 02 03 */ lda wUnk0302
+    /* CB60 AD 02 03 */ lda wFightFirstSlot
     /* CB63 F0 0D    */ beq @LOC_CB72
 
     /* CB65 AD 34 03 */ lda wFightCurrentHp
@@ -148,16 +164,23 @@ FUNC_CB46:
 @LOC_CB72:
     /* CB72 60       */ rts
 
-FUNC_CB73:
+; Purpose: Check slot 0 EXP from slot 1 HP loss on the survival path.
+; Inputs: wUnk05DF or wFightSkipExchangeCount nonzero skips all writes.
+; Otherwise use slot 0 hits (second only for follow-up 1). No register inputs.
+; Outputs: Store hit count in wFightExpHitCount. If hits and HP loss are
+; nonzero, set wFightExpGained to min(20, (start - current) mod 256)
+; and check level gain. Zero loss clears the count. Skips retain old EXP.
+; Side effects: Growth, RNG and scratch may change. A/X/Y and N/Z/C/V volatile.
+award_damage_exp:
     /* CB73 AD DF 05 */ lda wUnk05DF
     /* CB76 D0 34    */ bne @end
 
-    /* CB78 AD 03 03 */ lda wUnk0303
+    /* CB78 AD 03 03 */ lda wFightSkipExchangeCount
     /* CB7B D0 2F    */ bne @end
 
     /* CB7D AD 44 03 */ lda wFightHitsFirst
 
-    /* CB80 AE 48 03 */ ldx wUnk0348
+    /* CB80 AE 48 03 */ ldx wFightFollowUp
     /* CB83 E0 01    */ cpx #1
     /* CB85 D0 04    */ bne @LOC_CB8B
 
@@ -165,7 +188,7 @@ FUNC_CB73:
     /* CB88 6D 46 03 */ adc wFightHitsSecond
 
 @LOC_CB8B:
-    /* CB8B 8D 79 04 */ sta wUnk0479
+    /* CB8B 8D 79 04 */ sta wFightExpHitCount
     /* CB8E F0 1C    */ beq @end
 
     /* CB90 AD 0B 03 */ lda wFightStartHp+1
@@ -174,7 +197,7 @@ FUNC_CB73:
     /* CB97 D0 07    */ bne @LOC_CBA0
 
     /* CB99 A9 00    */ lda #0
-    /* CB9B 8D 79 04 */ sta wUnk0479
+    /* CB9B 8D 79 04 */ sta wFightExpHitCount
 
     /* CB9E F0 0C    */ beq @end
 
@@ -192,7 +215,7 @@ FUNC_CB73:
     /* CBAC 60       */ rts
 
 ComputeFightStats:
-    /* CBAD 20 CF CB */ jsr FUNC_CBCF
+    /* CBAD 20 CF CB */ jsr filter_forced_crit_by_weapon
     /* CBB0 20 4D CC */ jsr ComputeFightSpeed
     /* CBB3 20 2F CD */ jsr ComputeFightDodge
     /* CBB6 20 E5 CB */ jsr ComputeFightHit
@@ -202,12 +225,17 @@ ComputeFightStats:
     /* CBC2 20 3B CD */ jsr RollFightHits
     /* CBC5 20 D4 CD */ jsr RollFightCrits
     /* CBC8 20 12 CE */ jsr RollFightDevilEffect
-    /* CBCB 20 62 CE */ jsr FUNC_CE62
+    /* CBCB 20 62 CE */ jsr clear_slot0_hits_if_exchange_skipped
 
     /* CBCE 60       */ rts
 
-FUNC_CBCF:
-    /* CBCF AD 83 04 */ lda wUnk0483
+; Purpose: Cancel the forced critical override for two slot 0 weapons.
+; Inputs: wFightForceCrit and wFightIid (zero-based). No register/flag inputs.
+; Outputs: Clear the override for Levin Sword or Javelin. Otherwise leave it.
+; A = 0 if disabled or cleared, else item ID. Z set iff disabled on return.
+; Side effects: N/C may change. X/Y/V preserved. Normal crit rolls still run.
+filter_forced_crit_by_weapon:
+    /* CBCF AD 83 04 */ lda wFightForceCrit
     /* CBD2 F0 10    */ beq @end
 
     /* CBD4 AD 20 03 */ lda wFightIid
@@ -220,7 +248,7 @@ FUNC_CBCF:
 
 @yes:
     /* CBDF A9 00    */ lda #0
-    /* CBE1 8D 83 04 */ sta wUnk0483
+    /* CBE1 8D 83 04 */ sta wFightForceCrit
 
 @end:
     /* CBE4 60       */ rts
@@ -535,7 +563,7 @@ RollFightHits:
     /* CD70 B9 3A 03 */ lda wFightAttackHit, Y
     /* CD73 F0 14    */ beq @LOC_CD89
 
-    /* CD75 20 A9 CD */ jsr FUNC_CDA9
+    /* CD75 20 A9 CD */ jsr check_map07_hit_block
 
     /* CD78 B0 0F    */ bcs @LOC_CD89
 
@@ -554,7 +582,7 @@ RollFightHits:
     /* CD89 B9 3A 03 */ lda wFightAttackHit, Y
     /* CD8C F0 14    */ beq @continue
 
-    /* CD8E 20 A9 CD */ jsr FUNC_CDA9
+    /* CD8E 20 A9 CD */ jsr check_map07_hit_block
 
     /* CD91 B0 0F    */ bcs @continue
 
@@ -578,7 +606,13 @@ RollFightHits:
 @end:
     /* CDA8 60       */ rts
 
-FUNC_CDA9:
+; Purpose: Tell RollFightHits to skip a hit roll for listed map 7 opponents.
+; Inputs: sMapNum and wFightSlot1Pid, independent of rolling slot Y.
+; Outputs: C set only on map 7 with a matching PID. Both attempts test C
+; before Rand100. A/X/Y and V preserved, N/Z reflect restored Y.
+; Side effects: Overwrites zUnk10 and zUnk12 with X and Y. Pushes A.
+; Scans Map07HitBlockPids backwards. No RNG call here.
+check_map07_hit_block:
     /* CDA9 86 10    */ stx zUnk10
     /* CDAB 84 12    */ sty zUnk12
     /* CDAD 48       */ pha
@@ -586,11 +620,11 @@ FUNC_CDA9:
     /* CDB1 C9 07    */ cmp #MAP_07
     /* CDB3 D0 0D    */ bne @not_map_07
 
-    /* CDB5 AD 05 03 */ lda wUnk0305
-    /* CDB8 A2 03    */ ldx #_sizeof_DAT_CDD0-1
+    /* CDB5 AD 05 03 */ lda wFightSlot1Pid
+    /* CDB8 A2 03    */ ldx #_sizeof_Map07HitBlockPids-1
 
 @lop:
-    /* CDBA DD D0 CD */ cmp DAT_CDD0.w, X
+    /* CDBA DD D0 CD */ cmp Map07HitBlockPids.w, X
     /* CDBD F0 0A    */ beq @LOC_CDC9
 
     /* CDBF CA       */ dex
@@ -610,8 +644,9 @@ FUNC_CDA9:
     /* CDCE 38       */ sec
     /* CDCF 60       */ rts
 
-DAT_CDD0:
-    .db $A5, $B0, $B1, $B2
+; Four one-byte slot 1 character IDs. A match blocks hit rolls for either slot.
+Map07HitBlockPids:
+    .db PID_A5, PID_B0, PID_B1, PID_B2
 
 RollFightCrits:
     /* CDD4 A0 01    */ ldy #1
@@ -651,7 +686,7 @@ RollFightCrits:
     /* CE01 88       */ dey
     /* CE02 10 D2    */ bpl @lop_battler
 
-    /* CE04 AD 83 04 */ lda wUnk0483
+    /* CE04 AD 83 04 */ lda wFightForceCrit
     /* CE07 F0 08    */ beq @end
 
     /* CE09 A9 01    */ lda #1
@@ -663,7 +698,7 @@ RollFightCrits:
 
 RollFightDevilEffect:
     /* CE12 A9 00    */ lda #0
-    /* CE14 8D 55 03 */ sta wUnk0355
+    /* CE14 8D 55 03 */ sta wFightDevilRecoil
 
     /* CE17 AD 4F 03 */ lda wUnk034F
     /* CE1A D0 45    */ bne @end
@@ -699,7 +734,7 @@ RollFightDevilEffect:
     /* CE43 90 1C    */ bcc @end
 
     /* CE45 A9 01    */ lda #1
-    /* CE47 8D 55 03 */ sta wUnk0355
+    /* CE47 8D 55 03 */ sta wFightDevilRecoil
     /* CE4A AD 12 03 */ lda wFightStrength
     /* CE4D 18       */ clc
     /* CE4E 6D 49 03 */ adc wFightMight
@@ -711,16 +746,21 @@ RollFightDevilEffect:
 
 @LOC_CE59:
     /* CE59 A9 00    */ lda #0
-    /* CE5B 8D 55 03 */ sta wUnk0355
+    /* CE5B 8D 55 03 */ sta wFightDevilRecoil
 
 @LOC_CE5E:
-    /* CE5E 8D 56 03 */ sta wUnk0356
+    /* CE5E 8D 56 03 */ sta wFightDevilDamage
 
 @end:
     /* CE61 60       */ rts
 
-FUNC_CE62:
-    /* CE62 AD 03 03 */ lda wUnk0303
+; Purpose: Suppress both slot 0 hit flags after rolls for skip effects.
+; Inputs: wFightSkipExchangeCount. No register or flag inputs.
+; Outputs: If nonzero clear wFightHitsFirst[0] and wFightHitsSecond[0].
+; Otherwise leave both intact. A = 0, Z set, N clear. X/Y/C/V preserved.
+; Side effects: No change to slot 1, crit flags, recoil or RNG.
+clear_slot0_hits_if_exchange_skipped:
+    /* CE62 AD 03 03 */ lda wFightSkipExchangeCount
     /* CE65 F0 08    */ beq @end
 
     /* CE67 A9 00    */ lda #0
@@ -809,7 +849,7 @@ FUNC_CEC1:
     /* CECB AD 24 03 */ lda wFight0324
     /* CECE 30 40    */ bmi @end
 
-    /* CED0 AD 48 03 */ lda wUnk0348
+    /* CED0 AD 48 03 */ lda wFightFollowUp
     /* CED3 D0 07    */ bne @LOC_CEDC
 
     /* CED5 AD 44 03 */ lda wFightHitsFirst
@@ -854,7 +894,7 @@ FUNC_CEC1:
     /* CF06 D0 08    */ bne @end
 
     /* CF08 A9 01    */ lda #1
-    /* CF0A 8D 58 03 */ sta wUnk0358
+    /* CF0A 8D 58 03 */ sta wFightUsesDepleted
     /* CF0D 8D 7E 04 */ sta wUnk047E
 
 @end:
@@ -910,13 +950,13 @@ FUNC_CF4C:
     /* CF4E B9 4F 03 */ lda wUnk034F, Y
     /* CF51 D0 5E    */ bne @end
 
-    /* CF53 AD 48 03 */ lda wUnk0348
+    /* CF53 AD 48 03 */ lda wFightFollowUp
     /* CF56 D0 13    */ bne @LOC_CF6B
 
     /* CF58 C0 00    */ cpy #0
     /* CF5A D0 08    */ bne @LOC_CF64
 
-    /* CF5C AD 55 03 */ lda wUnk0355
+    /* CF5C AD 55 03 */ lda wFightDevilRecoil
     /* CF5F F0 03    */ beq @LOC_CF64
 
     /* CF61 20 B2 CF */ jsr LOC_CFB2
@@ -937,7 +977,7 @@ FUNC_CF4C:
     /* CF73 20 70 CE */ jsr SwapBattlerIdY
 
     /* CF76 AD 67 03 */ lda wUnk0367
-    /* CF79 AE 48 03 */ ldx wUnk0348
+    /* CF79 AE 48 03 */ ldx wFightFollowUp
     /* CF7C D0 03    */ bne @LOC_CF81
 
     /* CF7E 99 51 03 */ sta wUnk0351, Y
@@ -952,11 +992,11 @@ FUNC_CF4C:
     /* CF8D A9 00    */ lda #0
 
 @LOC_CF8F:
-    /* CF8F AE 48 03 */ ldx wUnk0348
+    /* CF8F AE 48 03 */ ldx wFightFollowUp
 
     /* CF92 D0 03    */ bne @LOC_CF97
 
-    /* CF94 99 36 03 */ sta wFight0336, Y
+    /* CF94 99 36 03 */ sta wFightFirstRoundHp, Y
 
 @LOC_CF97:
     /* CF97 99 34 03 */ sta wFightCurrentHp, Y
@@ -968,11 +1008,11 @@ FUNC_CF4C:
 @LOC_CFA0:
     /* CFA0 20 70 CE */ jsr SwapBattlerIdY
 
-    /* CFA3 AD 48 03 */ lda wUnk0348
+    /* CFA3 AD 48 03 */ lda wFightFollowUp
     /* CFA6 D0 06    */ bne @LOC_CFAE
 
     /* CFA8 B9 34 03 */ lda wFightCurrentHp, Y
-    /* CFAB 99 36 03 */ sta wFight0336, Y
+    /* CFAB 99 36 03 */ sta wFightFirstRoundHp, Y
 
 @LOC_CFAE:
     /* CFAE 20 70 CE */ jsr SwapBattlerIdY
@@ -983,7 +1023,7 @@ FUNC_CF4C:
 LOC_CFB2:
     /* CFB2 AD 34 03 */ lda wFightCurrentHp
     /* CFB5 38       */ sec
-    /* CFB6 ED 56 03 */ sbc wUnk0356
+    /* CFB6 ED 56 03 */ sbc wFightDevilDamage
     /* CFB9 10 02    */ bpl @LOC_CFBD
 
     /* CFBB A9 00    */ lda #0
@@ -1001,7 +1041,7 @@ LOC_CFC6:
     /* CFC6 B9 3C 03 */ lda wFightAttackDamage, Y
     /* CFC9 8D 67 03 */ sta wUnk0367
 
-    /* CFCC AD 48 03 */ lda wUnk0348
+    /* CFCC AD 48 03 */ lda wFightFollowUp
     /* CFCF F0 07    */ beq @LOC_CFD8
 
     /* CFD1 B9 4D 03 */ lda wFightCritsSecond, Y
@@ -1044,11 +1084,11 @@ FUNC_CFEF:
 
     /* CFFD AD 0A 03 */ lda wFightStartHp
     /* D000 8D 34 03 */ sta wFightCurrentHp
-    /* D003 8D 36 03 */ sta wFight0336
+    /* D003 8D 36 03 */ sta wFightFirstRoundHp
 
     /* D006 AD 0B 03 */ lda wFightStartHp+1
     /* D009 8D 35 03 */ sta wFightCurrentHp+1
-    /* D00C 8D 37 03 */ sta wFight0336+1
+    /* D00C 8D 37 03 */ sta wFightFirstRoundHp+1
 
     /* D00F AD 08 03 */ lda wFightLevel
     /* D012 8D 29 03 */ sta wFightLevelAfter
@@ -1068,7 +1108,7 @@ FUNC_CFEF:
     /* D027 A9 00    */ lda #0
     /* D029 8D 4F 03 */ sta wUnk034F
     /* D02C 8D 50 03 */ sta wUnk0350
-    /* D02F 8D 58 03 */ sta wUnk0358
+    /* D02F 8D 58 03 */ sta wFightUsesDepleted
     /* D032 8D 77 04 */ sta wUnk0477
     /* D035 8D 8A 04 */ sta wUnk048A
 
@@ -1256,7 +1296,7 @@ CheckMercuriusStatGainBonus:
 
 FUNC_D137:
     /* D137 A0 00    */ ldy #0
-    /* D139 8C 03 03 */ sty wUnk0303
+    /* D139 8C 03 03 */ sty wFightSkipExchangeCount
 
     /* D13C C8       */ iny ; lda #1
 
@@ -1268,7 +1308,7 @@ FUNC_D137:
     /* D143 E0 35    */ cpx #IID_FIRST_EFFECT
     /* D145 90 05    */ bcc @LOC_D14C ; blo
 
-    /* D147 CC 02 03 */ cpy wUnk0302
+    /* D147 CC 02 03 */ cpy wFightFirstSlot
     /* D14A D0 03    */ bne @LOC_D14F
 
 @LOC_D14C:
@@ -1330,12 +1370,12 @@ FUNC_D156:
 @case_effect_07:
     /* D199 20 84 D2 */ jsr @LOC_D284
 
-    /* D19C EE 03 03 */ inc wUnk0303
+    /* D19C EE 03 03 */ inc wFightSkipExchangeCount
     /* D19F 60       */ rts
 
 @case_effect_09:
     /* D1A0 EE 59 03 */ inc wUnk0359
-    /* D1A3 EE 03 03 */ inc wUnk0303
+    /* D1A3 EE 03 03 */ inc wFightSkipExchangeCount
 
     /* D1A6 20 84 D2 */ jsr @LOC_D284
 
@@ -1446,7 +1486,7 @@ FUNC_D156:
     /* D236 A9 00    */ lda #0
     /* D238 8D 77 04 */ sta wUnk0477
 
-    /* D23B EE 03 03 */ inc wUnk0303
+    /* D23B EE 03 03 */ inc wFightSkipExchangeCount
 
     /* D23E 20 53 D2 */ jsr @LOC_D253
 
@@ -1484,7 +1524,7 @@ FUNC_D156:
     /* D26D 60       */ rts
 
 @case_effect_0A:
-    /* D26E EE 03 03 */ inc wUnk0303
+    /* D26E EE 03 03 */ inc wFightSkipExchangeCount
     /* D271 EE 5A 03 */ inc wUnk035A
 
     /* D274 20 84 D2 */ jsr @LOC_D284
@@ -1492,7 +1532,7 @@ FUNC_D156:
     /* D277 60       */ rts
 
 @case_effect_0C:
-    /* D278 EE 03 03 */ inc wUnk0303
+    /* D278 EE 03 03 */ inc wFightSkipExchangeCount
 
     /* D27B A9 07    */ lda #7
     /* D27D 8D 27 03 */ sta wFightResistance+1
@@ -1509,14 +1549,14 @@ FUNC_D156:
     /* D28C D0 08    */ bne @LOC_D296
 
     /* D28E A9 01    */ lda #1
-    /* D290 8D 58 03 */ sta wUnk0358
+    /* D290 8D 58 03 */ sta wFightUsesDepleted
     /* D293 8D 7E 04 */ sta wUnk047E
 
 @LOC_D296:
     /* D296 60       */ rts
 
 @case_effect_0D:
-    /* D297 EE 03 03 */ inc wUnk0303
+    /* D297 EE 03 03 */ inc wFightSkipExchangeCount
 
     /* D29A AC 21 03 */ ldy wFightIid+1
 
@@ -1531,7 +1571,7 @@ FUNC_D156:
     /* D2A9 60       */ rts
 
 FUNC_D2AA:
-    /* D2AA AD 02 03 */ lda wUnk0302
+    /* D2AA AD 02 03 */ lda wFightFirstSlot
     /* D2AD D0 17    */ bne @end
 
     /* D2AF AD 06 03 */ lda wFightJid

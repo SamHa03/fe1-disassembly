@@ -182,11 +182,11 @@
     wUnk0301_2 = $0301 ; a counter
     wUnk0302_2 = $0302 ; an array
 
-    wUnk0301   = $0301
-    wUnk0302   = $0302
-    wUnk0303   = $0303 ; some battle counter?
+    wFightResolved            = $0301 ; nonzero skips resolution, shared with map counter
+    wFightFirstSlot           = $0302 ; first acting slot (0 or 1), shared with map storage
+    wFightSkipExchangeCount   = $0303 ; item effects increment this to bypass the strike exchange
     wFightPid   = $0304
-    wUnk0305   = $0305
+    wFightSlot1Pid            = $0305 ; second PID byte, also wFightPid+1
     wFightJid  = $0306 ; battle unit classes?
     wFightLevel   = $0308
     wFightStartHp = $030A ; battle unit cur hps?
@@ -218,7 +218,7 @@
     wFight0331 = $0331
 
     wFightCurrentHp     = $0334 ; battle unit new hps??
-    wFight0336          = $0336
+    wFightFirstRoundHp        = $0336 ; 2 bytes indexed by target, HP before follow-up
     wFightAttackSpeed   = $0338 ; battle unit attack speed?
     wFightAttackHit     = $033A
     wFightAttackDamage  = $033C ; battle unit attack?
@@ -227,7 +227,7 @@
     wFightAttackDodge   = $0342
     wFightHitsFirst     = $0344
     wFightHitsSecond    = $0346
-    wUnk0348            = $0348 ; 1 if attacker follow-up, 2 if defender follow-up, 0 if before/no follow-up
+    wFightFollowUp            = $0348 ; 0 = none, 1 = slot 0, 2 = slot 1
     wFightMight         = $0349 ; battle unit weapon might?
     wFightCritsFirst    = $034B
     wFightCritsSecond   = $034D
@@ -236,10 +236,10 @@
     wUnk0350   = $0350
     wUnk0351   = $0351
     wUnk0353   = $0353
-    wUnk0355   = $0355
-    wUnk0356   = $0356
+    wFightDevilRecoil         = $0355 ; nonzero redirects slot 0's first strike to self
+    wFightDevilDamage         = $0356 ; self damage when recoil is active
     wUnk0357   = $0357
-    wUnk0358   = $0358
+    wFightUsesDepleted        = $0358 ; set when slot 0 uses reach zero, blocks its follow-up
     wUnk0359   = $0359
     wUnk035A   = $035A
 
@@ -297,13 +297,13 @@
 
     wUnk0477   = $0477
 
-    wUnk0479   = $0479
+    wFightExpHitCount         = $0479 ; slot 0 hits on the damage EXP path, zero if no HP lost
     wUnk047A   = $047A
 
     wUnk047E   = $047E
 
     wUnk0482   = $0482
-    wUnk0483   = $0483
+    wFightForceCrit           = $0483 ; nonzero forces both slot 0 crit flags
     wUnk0484   = $0484
 
     wUnk0487   = $0487 ; 3 bytes, sprite groups
