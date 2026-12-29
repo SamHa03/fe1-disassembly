@@ -78,7 +78,7 @@
     .               db ; 004F
     .               db ; 0050
     zBank51         db ; 0051
-    zChr52          db ; 0052
+    zChrBankOrMask  db ; 0052 OR into each MMC4 CHR bank on swap
     .               db ; 0053
     zUnk54          db ; 0054
     .               db ; 0055
@@ -193,7 +193,7 @@
     wFightMaxHp   = $030C ; battle unit max hps?
     wFightExp   = $030E
     wFightExpGained   = $030F
-    wUnk0310   = $0310 ; battle unit terrain avoid????
+    wUnk0310   = $0310 ; shared with battle data. Tile rectangle header, payload at +1
     wFightStrength = $0312 ; battle unit attacks?
     wFightSkill   = $0314 ; battle unit skills?
     wFight0316    = $0316
@@ -383,7 +383,7 @@
     wAudioRequest8   = $06F8
     wAudioRequest9   = $06F9
 
-    wUnk0700   = $0700
+    wUnk0700   = $0700 ; shared transfer workspace. Attribute rectangle header, payload at +1
 
     wTransferCnt   = $0780
     wTransferScr   = $0781 ; array

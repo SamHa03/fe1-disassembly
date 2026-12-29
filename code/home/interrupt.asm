@@ -224,7 +224,7 @@ ENTRY_NMI:
     /* C1C3 40       */ rti
 
 ; Purpose: Advance the four-step MMC4 high CHR animation from NMI ($C18B).
-; Inputs: zChrAnimPaused, zChrAnimTimer, zChrAnimFrame and zChr52 (bank mask).
+; Inputs: zChrAnimPaused, zChrAnimTimer, zChrAnimFrame and zChrBankOrMask (bank mask).
 ; Outputs: A nonzero pause flag freezes the timer. Otherwise decrement it
 ; and advance the frame modulo four only on reaching zero. Reload the
 ; new duration in NMIs. An initial zero wraps to $FF on the first tick.
@@ -264,7 +264,7 @@ tick_high_chr_animation:
 ; Outputs: If enabled, write A and B directly to MMC4CHRHI1 and MMC4CHRHI2.
 ; Otherwise leave the mapper unchanged.
 ; Side effects: A and N/Z change. X, Y and RAM are preserved. This bypasses
-; zChr52 and the zChr5B/zChr5C shadows and leaves the enable flag set.
+; zChrBankOrMask and the zChr5B/zChr5C shadows and leaves the enable flag set.
 apply_high_chr_override:
     /* C1EC A5 5D    */ lda zHiChrOverrideOn
     /* C1EE F0 0A    */ beq @end

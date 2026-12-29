@@ -1318,7 +1318,13 @@ get_nametable_tile_address:
 
     /* C7B9 60       */ rts
 
-FUNC_C7BA:
+; Purpose: Write five decimal tiles, most significant first.
+; Inputs: zR00/zR01 = unsigned word (low first), zR08/zR09 = destination.
+; Outputs: $60..$69 for digits, $FF for up to four leading zeroes.
+; X/Y preserved, A = original Y, N/Z reflect Y, C set, V clobbered.
+; Side effects: Div by 10 consumes zDivLeft, uses zDivRight and zDivResult.
+; Writes five bytes even for zero, whose units tile remains $60.
+format_u16_decimal_tiles:
     /* C7BA 98       */ tya
     /* C7BB 48       */ pha
 
@@ -1358,7 +1364,13 @@ FUNC_C7BA:
 
     /* C7E9 60       */ rts
 
-FUNC_C7EA:
+; Purpose: Write the low decimal digits of a byte, right aligned.
+; Inputs: zR00 = value, zR01 = width (callers use 2 or 3), zR08/zR09 = output.
+; Outputs: $60..$69 digits with $FF padding. zR01 becomes width minus one.
+; X/Y preserved, A = original Y, N/Z reflect Y, C set for widths 2/3, V clobbered.
+; Side effects: Uses zDivLeft, zDivRight and zDivResult. No width check.
+; Width 1 with a zero units digit can blank past the field. BPL tests signed Y.
+format_u8_decimal_tiles:
     /* C7EA 98       */ tya
     /* C7EB 48       */ pha
 
@@ -1399,13 +1411,18 @@ FUNC_C7EA:
 
     /* C81B 60       */ rts
 
-FUNC_C81C:
+; Purpose: Advance one tile row, wrapping within nametable 0 or 1.
+; Inputs: zR00/zR01 = little-endian PPU address. No register or flag inputs.
+; Outputs: Add 32 modulo 65536. Results in $23C0..$23FF or $27C0..$27FF
+; map to the same column of the first row. Other tables do not wrap here.
+; Side effects: A and N/Z/C/V clobbered. X/Y preserved. No PPU access.
+advance_nametable_row:
     /* C81C A5 00    */ lda zR00
     /* C81E 18       */ clc
-    /* C81F 69 20    */ adc #<$0020
+    /* C81F 69 20    */ adc #<SCREEN_TILE_W
     /* C821 85 00    */ sta zR00
     /* C823 A5 01    */ lda zR01
-    /* C825 69 00    */ adc #>$0020
+    /* C825 69 00    */ adc #>SCREEN_TILE_W
     /* C827 85 01    */ sta zR01
 
     /* C829 C9 23    */ cmp #$23
@@ -1428,13 +1445,25 @@ FUNC_C81C:
 @LOC_C841:
     /* C841 60       */ rts
 
-FUNC_C842:
+; Purpose: Append row-major tiles to the PPU queue, splitting at column 32.
+; Inputs: X/Y = destination low/high, wTransferCnt = append offset.
+; wUnk0310 = (rows << 5) | width, then tile bytes. Use 1..7 rows, width 1..31.
+; Outputs: On success X = new count, A = 0, Y = zTransferEnable = 1.
+; Side effects: Clobbers flags N/Z/C/V and zR00..zR08. Advances via
+; advance_nametable_row. EOR #$04 selects the other horizontal table.
+; At offset $5F PutTransferByte exits the caller, truncating to the last
+; complete row without setting the enable flag. No direct PPU writes.
+queue_nametable_rectangle:
     /* C842 A9 10    */ lda #<wUnk0310
     /* C844 85 02    */ sta zR02
     /* C846 A9 03    */ lda #>wUnk0310
     /* C848 85 03    */ sta zR02+1
     /* C84A 86 00    */ stx zR00
     /* C84C 84 01    */ sty zR01
+
+; Bank $0B calls $C84E with zR00/zR01 = destination and zR02/zR03 = source.
+; The rest of the queue contract is identical to the entry above.
+@from_pointer:
     /* C84E A0 00    */ ldy #0
     /* C850 B1 02    */ lda (zR02), Y
     /* C852 29 1F    */ and #$1F
@@ -1451,7 +1480,7 @@ FUNC_C842:
     /* C864 A5 00    */ lda zR00
     /* C866 29 1F    */ and #$1F
     /* C868 85 06    */ sta zR06
-    /* C86A A9 20    */ lda #$20
+    /* C86A A9 20    */ lda #SCREEN_TILE_W
     /* C86C 38       */ sec
     /* C86D E5 06    */ sbc zR06
     /* C86F 85 07    */ sta zR07
@@ -1505,7 +1534,7 @@ FUNC_C842:
 
 @LOC_C8B9:
     /* C8B9 8E 80 07 */ stx wTransferCnt
-    /* C8BC 20 1C C8 */ jsr FUNC_C81C
+    /* C8BC 20 1C C8 */ jsr advance_nametable_row
 
     /* C8BF C6 04    */ dec zR04
     /* C8C1 D0 9D    */ bne @LOC_C860
@@ -1518,7 +1547,16 @@ FUNC_C842:
 
     /* C8CC 60       */ rts
 
-FUNC_C8CD:
+; Purpose: Append row-major attribute bytes, splitting once at column 8.
+; Inputs: X/Y = destination low/high, wTransferCnt = append offset.
+; wUnk0700 = (rows << 5) | width, then bytes. Use 1..7 rows, width 1..8
+; for one table's width. A second segment must fit the adjacent table.
+; Outputs: On success X = new count, A = 0, Y = zTransferEnable = 1.
+; Side effects: Clobbers N/Z/C/V and zR00..zR08. Low byte advances by 8
+; within $C0..$FF. EOR #$04 toggles tables for the second segment only.
+; At $5F PutTransferByte drops the partial row and exits without enabling.
+; No direct PPU writes. Zero dimensions underflow in both queue builders.
+queue_attribute_rectangle:
     /* C8CD A9 00    */ lda #<wUnk0700
     /* C8CF 85 02    */ sta zR02
     /* C8D1 A9 07    */ lda #>wUnk0700
@@ -1668,25 +1706,25 @@ SwapBank:
 
 SwapLoChrBankA:
     /* C9AE 85 59    */ sta zChr59
-    /* C9B0 05 52    */ ora zChr52
+    /* C9B0 05 52    */ ora zChrBankOrMask
     /* C9B2 8D 00 B0 */ sta MMC4CHRLO1
     /* C9B5 60       */ rts
 
 SwapLoChrBankB:
     /* C9B6 85 5A    */ sta zChr5A
-    /* C9B8 05 52    */ ora zChr52
+    /* C9B8 05 52    */ ora zChrBankOrMask
     /* C9BA 8D 00 C0 */ sta MMC4CHRLO2
     /* C9BD 60       */ rts
 
 SwapHiChrBankA:
     /* C9BE 85 5B    */ sta zChr5B
-    /* C9C0 05 52    */ ora zChr52
+    /* C9C0 05 52    */ ora zChrBankOrMask
     /* C9C2 8D 00 D0 */ sta MMC4CHRHI1
     /* C9C5 60       */ rts
 
 SwapHiChrBankB:
     /* C9C6 85 5C    */ sta zChr5C
-    /* C9C8 05 52    */ ora zChr52
+    /* C9C8 05 52    */ ora zChrBankOrMask
     /* C9CA 8D 00 E0 */ sta MMC4CHRHI2
     /* C9CD 60       */ rts
 
@@ -1702,14 +1740,20 @@ SetMirrorV:
     /* C9DA 8D 00 F0 */ sta MMC4MIRROR
     /* C9DD 60       */ rts
 
-FUNC_C9DE:
+; Purpose: Force bit 4 on in all four MMC4 CHR bank selections.
+; Inputs: zChr59..zChr5C hold unmasked banks. No register or flag inputs.
+; Outputs: zChrBankOrMask = $10, A = zChr5C OR $10. N/Z reflect A.
+; Side effects: Reapply shadows to $B000/$C000/$D000/$E000 via swap helpers.
+; X/Y/C/V preserved. The final swap is a tail jump. No PRG switch.
+; BNE always skips $C9E2, which could clear the mask via the shared tail.
+force_chr_bank_bit4:
     /* C9DE A9 10    */ lda #$10
     /* C9E0 D0 02    */ bne +
 
     /* C9E2 A9 00    */ lda #0
 
 +:
-    /* C9E4 85 52    */ sta zChr52
+    /* C9E4 85 52    */ sta zChrBankOrMask
 
     /* C9E6 A5 59    */ lda zChr59
     /* C9E8 20 AE C9 */ jsr SwapLoChrBankA

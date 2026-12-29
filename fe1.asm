@@ -167,7 +167,7 @@
     .bank 11 slot "ROM-LO"
 
     .orga EVERYBANK_FARFUNCS
-    /* BFA0 */ .dw $9251, $8000, $C7EA, $B039
+    /* BFA0 */ .dw $9251, $8000, format_u8_decimal_tiles, $B039
     /* BFA8 */ .dw $9858, $995F, $9F16, $9D25
     /* BFB0 */ .dw $A291, $A3B0, $B369, $A01C
     /* BFB8 */ .dw $9D52
