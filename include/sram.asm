@@ -10,7 +10,7 @@
     sUnk767F     = $767F
     sUnk76ED     = $76ED ; orred to class of unit then written to map
     sUnitBuf     = $76F4 ; unit load buf
-    sUnk7715     = $7715
+    sUnitBuf2                 = $7715 ; second unit buffer, selected for slot 0 if $76ED is nonzero
 
     sMapMovement = $7730
 

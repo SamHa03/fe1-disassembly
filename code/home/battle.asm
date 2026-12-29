@@ -15,11 +15,11 @@ resolve_fight_exchange:
     /* CAAF 60       */ rts
 
 @LOC_CAB0:
-    /* CAB0 20 21 D3 */ jsr FUNC_D321
+    /* CAB0 20 21 D3 */ jsr scan_slot0_spheres
 
-    /* CAB3 20 EF CF */ jsr FUNC_CFEF
+    /* CAB3 20 EF CF */ jsr initialize_fight_results
 
-    /* CAB6 20 37 D1 */ jsr FUNC_D137
+    /* CAB6 20 37 D1 */ jsr apply_fight_item_effects
 
     /* CAB9 20 AD CB */ jsr ComputeFightStats
 
@@ -1110,7 +1110,15 @@ LOC_CFC6:
 @end:
     /* CFEE 60       */ rts
 
-FUNC_CFEF:
+; Purpose: Seed slot 0 growth results and both slots' working HP before effects.
+; Inputs: Prepared fight stats, EXP award and round counter. No register/flag inputs.
+; Outputs: Copy seven stat bytes, level and EXP. Cap unsigned award at 100.
+; Set current and first-round HP to start HP. Clear strike blocks, depletion,
+; effect failure and Xane EXP block. Leave forced crit and removal request alone.
+; Side effects: Overwrites zR04/05 and zR08/09. X = $FF, Y = 0. A = 0 for
+; round 0, else $0E after clearing avoidance and setting both sprite IDs.
+; N/Z reflect A, C = original award >= 100, V preserved. No unit writeback.
+initialize_fight_results:
     /* CFEF A2 06    */ ldx #6
 
 @lop:
@@ -1149,8 +1157,8 @@ FUNC_CFEF:
     /* D029 8D 4F 03 */ sta wFightStrikeBlocked
     /* D02C 8D 50 03 */ sta wFightSlot1StrikeBlocked
     /* D02F 8D 58 03 */ sta wFightUsesDepleted
-    /* D032 8D 77 04 */ sta wUnk0477
-    /* D035 8D 8A 04 */ sta wUnk048A
+    /* D032 8D 77 04 */ sta wFightItemEffectFailed
+    /* D035 8D 8A 04 */ sta wFightXaneExpBlocked
 
     /* D038 AD DF 05 */ lda wFightRoundCounter
     /* D03B F0 10    */ beq @end
@@ -1172,14 +1180,14 @@ GetBattlerStatPointers:
     /* D050 0A       */ asl A
     /* D051 AA       */ tax
 
-    /* D052 BD 69 D0 */ lda @battler_stat_before_addr_lut.w, X
+    /* D052 BD 69 D0 */ lda @FightStatSources.w, X
     /* D055 85 04    */ sta zR04
-    /* D057 BD 6A D0 */ lda @battler_stat_before_addr_lut.w+1, X
+    /* D057 BD 6A D0 */ lda @FightStatSources.w+1, X
     /* D05A 85 05    */ sta zR04+1
 
-    /* D05C BD 77 D0 */ lda @battler_stat_after_addr_lut.w, X
+    /* D05C BD 77 D0 */ lda @FightStatResults.w, X
     /* D05F 85 08    */ sta zR08
-    /* D061 BD 78 D0 */ lda @battler_stat_after_addr_lut.w+1, X
+    /* D061 BD 78 D0 */ lda @FightStatResults.w+1, X
     /* D064 85 09    */ sta zR08+1
 
     /* D066 68       */ pla
@@ -1187,13 +1195,15 @@ GetBattlerStatPointers:
 
     /* D068 60       */ rts
 
-@battler_stat_before_addr_lut:
-    /* D069 ...      */ .dw wFightStrength, wFightSkill, wFight0316, wFightSpeed
+; Parallel tables of seven little-endian RAM pointers indexed by 2 * stat.
+; Read one byte from slot 0 and write its corresponding result byte.
+@FightStatSources:
+    /* D069 ...      */ .dw wFightStrength, wFightSkill, wFightWeaponLevel, wFightSpeed
     /* D071 ...      */ .dw wFightLuck, wFightDefense, wFightMaxHp
 
-@battler_stat_after_addr_lut:
-    /* D077 ...      */ .dw wFight032C, wFight032D, wFight032E, wFight032F
-    /* D07F ...      */ .dw wFight0330, wFight0331, wFight032A
+@FightStatResults:
+    /* D077 ...      */ .dw wFightStrengthAfter, wFightSkillAfter, wFightWeaponLevelAfter, wFightSpeedAfter
+    /* D07F ...      */ .dw wFightLuckAfter, wFightDefenseAfter, wFightMaxHpAfter
 
 FightCheckForLevelGain:
     /* D085 AD 04 03 */ lda wFightPid
@@ -1207,7 +1217,7 @@ FightCheckForLevelGain:
     /* D091 F0 06    */ beq @do_check
 
     /* D093 A9 01    */ lda #1
-    /* D095 8D 8A 04 */ sta wUnk048A
+    /* D095 8D 8A 04 */ sta wFightXaneExpBlocked
 
     /* D098 60       */ rts
 
@@ -1334,11 +1344,17 @@ CheckMercuriusStatGainBonus:
     .db %00000110
     .db %00000011
 
-FUNC_D137:
+; Purpose: Process slot 1 then slot 0, independent of strike order.
+; Inputs: wFightIid pair and wFightFirstSlot. No register or flag inputs.
+; Outputs: Reset wFightSkipExchangeCount, then dispatch each ID below $35
+; and higher IDs only for the first acting slot. Reload slot after each call.
+; Side effects: Handler-dependent battle writes and switch scratch. Current slot
+; ends at 0, Y = $FF, N set, Z clear. A/X/C/V volatile. No hardware I/O.
+apply_fight_item_effects:
     /* D137 A0 00    */ ldy #0
     /* D139 8C 03 03 */ sty wFightSkipExchangeCount
 
-    /* D13C C8       */ iny ; lda #1
+    /* D13C C8       */ iny ; slot 1 first
 
 @lop_battler:
     /* D13D 8C 74 03 */ sty wFightCurrentBattlerId
@@ -1352,7 +1368,7 @@ FUNC_D137:
     /* D14A D0 03    */ bne @LOC_D14F
 
 @LOC_D14C:
-    /* D14C 20 56 D1 */ jsr FUNC_D156
+    /* D14C 20 56 D1 */ jsr dispatch_fight_item_effect
 
 @LOC_D14F:
     /* D14F AC 74 03 */ ldy wFightCurrentBattlerId
@@ -1362,10 +1378,20 @@ FUNC_D137:
 
     /* D155 60       */ rts
 
-FUNC_D156:
+; Purpose: Select a battle effect from ItemInfo.effect and an inline word table.
+; Inputs: X = zero-based item ID ($00..$5B), wFightCurrentBattlerId = 0 or 1.
+; No flag inputs. Switch consumes the JSR return address and jumps to the
+; selected handler. Neither item ID nor effect index ($00..$0E) is checked.
+; Outputs: Depending on case, adjust HP, uses, resistance, strike blocks,
+; effect flags or the skip count. Case 0 simply returns via CaseRet.
+; Side effects: A/X/Y and N/Z/C/V volatile, zSwitchPtr/X/Y overwritten.
+; Only temporary state changes here. Handler RTS returns to the slot loop.
+dispatch_fight_item_effect:
     /* D156 BD 67 D9 */ lda ItemInfo.effect.w, X
     /* D159 20 4C C3 */ jsr Switch
 
+; 15 little-endian code pointers indexed by effect * 2. No fall-through.
+@FightItemEffectHandlers:
     .dw CaseRet
     .dw @case_effect_01
     .dw @case_effect_02
@@ -1383,6 +1409,7 @@ FUNC_D156:
     .dw @case_effect_0E
 
 @case_effect_01:
+    ; 01..03: add 10/20/60 to opposite start HP modulo 256, then cap at max HP.
     /* D17A A9 0A    */ lda #10
     /* D17C D0 06    */ bne @LOC_D184
 
@@ -1408,12 +1435,14 @@ FUNC_D156:
     /* D196 99 34 03 */ sta wFightCurrentHp, Y
 
 @case_effect_07:
+    ; 07 also serves as the healing tail. Charge slot 0 and skip the exchange.
     /* D199 20 84 D2 */ jsr @LOC_D284
 
     /* D19C EE 03 03 */ inc wFightSkipExchangeCount
     /* D19F 60       */ rts
 
 @case_effect_09:
+    ; 09: increment $0359 and skip the exchange. Charge slot 0.
     /* D1A0 EE 59 03 */ inc wUnk0359
     /* D1A3 EE 03 03 */ inc wFightSkipExchangeCount
 
@@ -1422,6 +1451,7 @@ FUNC_D156:
     /* D1A9 60       */ rts
 
 @case_effect_04:
+    ; 04: exempt Falchion, then require opposing range compatibility.
     /* D1AA AC 74 03 */ ldy wFightCurrentBattlerId
     /* D1AD 20 70 CE */ jsr SwapBattlerIdY
 
@@ -1431,7 +1461,8 @@ FUNC_D156:
     /* D1B5 F0 25    */ beq @do_nothing
 
 @LOC_D1B7:
-    /* D1B7 20 C7 D2 */ jsr FUNC_D2C7
+    ; Exclude priests and bishops with IDs >= $35 before blocking the other slot.
+    /* D1B7 20 C7 D2 */ jsr check_opposing_item_range
 
     /* D1BA 90 20    */ bcc @do_nothing
 
@@ -1455,12 +1486,13 @@ FUNC_D156:
     /* D1D4 A9 01    */ lda #1
     /* D1D6 99 4F 03 */ sta wFightStrikeBlocked, Y
 
-    /* D1D9 20 AA D2 */ jsr FUNC_D2AA
+    /* D1D9 20 AA D2 */ jsr clear_slot0_cleric_strike_block
 
 @do_nothing:
     /* D1DC 60       */ rts
 
 @case_effect_0B:
+    ; 0B: exempt Starlight instead of Falchion, then join the range check.
     /* D1DD AC 74 03 */ ldy wFightCurrentBattlerId
     /* D1E0 20 70 CE */ jsr SwapBattlerIdY
 
@@ -1472,11 +1504,13 @@ FUNC_D156:
     /* D1EA D0 CB    */ bne @LOC_D1B7
 
 @case_effect_0E:
+    ; 0E: ranged goes to 04. Close falls through to 05.
     /* D1EC AD 1E 03 */ lda wFightRanged
     /* D1EF 0D 1F 03 */ ora wFightRanged+1
     /* D1F2 D0 B6    */ bne @case_effect_04
 
 @case_effect_05:
+    ; 05: use 04 only against a bishop, mage or Levin Sword.
     /* D1F4 AC 74 03 */ ldy wFightCurrentBattlerId
     /* D1F7 20 70 CE */ jsr SwapBattlerIdY
 
@@ -1496,6 +1530,7 @@ FUNC_D156:
     /* D20C D0 CE    */ bne @do_nothing
 
 @case_effect_06:
+    ; 06: close only. Exempt classes 24, 23, mage, bishop and priest.
     /* D20E AC 74 03 */ ldy wFightCurrentBattlerId
     /* D211 20 70 CE */ jsr SwapBattlerIdY
 
@@ -1523,25 +1558,27 @@ FUNC_D156:
     /* D233 4C AA D1 */ jmp @case_effect_04
 
 @case_effect_08:
+    ; 08: always skip. Restore slot 1 uses from the table and charge slot 0 on success.
     /* D236 A9 00    */ lda #0
-    /* D238 8D 77 04 */ sta wUnk0477
+    /* D238 8D 77 04 */ sta wFightItemEffectFailed
 
     /* D23B EE 03 03 */ inc wFightSkipExchangeCount
 
     /* D23E 20 53 D2 */ jsr @LOC_D253
 
-    /* D241 AD 77 04 */ lda wUnk0477
+    /* D241 AD 77 04 */ lda wFightItemEffectFailed
     /* D244 D0 0C    */ bne +
 
     /* D246 AC 21 03 */ ldy wFightIid+1
     /* D249 B9 7F D8 */ lda ItemInfo.uses.w, Y
-    /* D24C 8D 25 03 */ sta $0325
+    /* D24C 8D 25 03 */ sta wFightSlot1Uses
     /* D24F 20 84 D2 */ jsr @LOC_D284
 
 +:
     /* D252 60       */ rts
 
 @LOC_D253:
+    ; Reject unsigned weapon level >= 11, ID $44 or negative slot 1 uses.
     /* D253 AC 21 03 */ ldy wFightIid+1
 
     /* D256 B9 B3 D6 */ lda ItemInfo.weapon_level.w, Y
@@ -1553,17 +1590,18 @@ FUNC_D156:
     /* D25F C0 44    */ cpy #IID_44
     /* D261 F0 05    */ beq @LOC_D268
 
-    /* D263 AD 25 03 */ lda wFight0325
+    /* D263 AD 25 03 */ lda wFightSlot1Uses
     /* D266 10 05    */ bpl @LOC_D26D
 
 @LOC_D268:
     /* D268 A9 01    */ lda #1
-    /* D26A 8D 77 04 */ sta wUnk0477
+    /* D26A 8D 77 04 */ sta wFightItemEffectFailed
 
 @LOC_D26D:
     /* D26D 60       */ rts
 
 @case_effect_0A:
+    ; 0A: increment $035A and skip the exchange. Charge slot 0.
     /* D26E EE 03 03 */ inc wFightSkipExchangeCount
     /* D271 EE 5A 03 */ inc wUnk035A
 
@@ -1572,6 +1610,7 @@ FUNC_D156:
     /* D277 60       */ rts
 
 @case_effect_0C:
+    ; 0C: set slot 1 resistance to 7 and skip the exchange. Charge slot 0.
     /* D278 EE 03 03 */ inc wFightSkipExchangeCount
 
     /* D27B A9 07    */ lda #7
@@ -1582,6 +1621,7 @@ FUNC_D156:
     /* D283 60       */ rts
 
 @LOC_D284:
+    ; If bit 7 is clear decrement slot 0 uses modulo 256. Only 1 -> 0 posts both flags.
     /* D284 AD 24 03 */ lda wFightSlot0Uses
     /* D287 30 0D    */ bmi @LOC_D296
 
@@ -1596,21 +1636,27 @@ FUNC_D156:
     /* D296 60       */ rts
 
 @case_effect_0D:
+    ; 0D: always skip. ID >= $3F sets failure. Otherwise set slot 1 uses to $FF and charge slot 0.
     /* D297 EE 03 03 */ inc wFightSkipExchangeCount
 
     /* D29A AC 21 03 */ ldy wFightIid+1
 
     /* D29D C0 3F    */ cpy #IID_FIRST_ITEM
-    /* D29F B0 C7    */ bcs @LOC_D268 ; blo
+    /* D29F B0 C7    */ bcs @LOC_D268 ; unsigned ID >= IID_FIRST_ITEM
 
     /* D2A1 A9 FF    */ lda #-1
-    /* D2A3 8D 25 03 */ sta wFight0325
+    /* D2A3 8D 25 03 */ sta wFightSlot1Uses
 
     /* D2A6 20 84 D2 */ jsr @LOC_D284
 
     /* D2A9 60       */ rts
 
-FUNC_D2AA:
+; Purpose: Apply the slot 0 exception after the effect handler sets a block.
+; Inputs: wFightFirstSlot, slot 0 class and item ID. No register/flag inputs.
+; Outputs: Clear slot 0 block only when it acts first and is a priest or a
+; bishop with item ID >= $35. All other paths leave the byte unchanged.
+; Side effects: A/N/Z/C volatile. X/Y/V preserved. Slot 1 is never written.
+clear_slot0_cleric_strike_block:
     /* D2AA AD 02 03 */ lda wFightFirstSlot
     /* D2AD D0 17    */ bne @end
 
@@ -1634,7 +1680,13 @@ FUNC_D2AA:
 @end:
     /* D2C6 60       */ rts
 
-FUNC_D2C7:
+; Purpose: Test the other slot's item against the current fight distance.
+; Inputs: wFightCurrentBattlerId (0/1), both range flags and opposing item ID.
+; Outputs: Y = current XOR 1. C = ItemFlags bit 2 if either slot is ranged,
+; else bit 1. A = flags >> 3 or >> 2 respectively. N/Z reflect A, V preserved.
+; Side effects: X = opposing item ID if current is ranged, else opposing range
+; byte. No register/flag inputs, bounds check or RAM writes beyond the stack.
+check_opposing_item_range:
     /* D2C7 AC 74 03 */ ldy wFightCurrentBattlerId
 
     /* D2CA B9 1E 03 */ lda wFightRanged, Y
@@ -1704,7 +1756,15 @@ IsEffective:
 
     /* D320 60       */ rts
 
-FUNC_D321:
+; Purpose: Scan all four slot 0 inventory bytes for Lightspheres and Starspheres.
+; Inputs: sUnk76ED selects sUnitBuf (zero) or sUnitBuf2 (nonzero). No register
+; or flag inputs. Stored IDs at Unit.item +0..3 are one-based, unlike wFightIid.
+; Outputs: Reset then count $58 in wFightStarsphereCount. Each $5B clears
+; slot 1 avoidance at $0311. No Lightsphere leaves that byte unchanged.
+; Side effects: zR00/01 points at the selected buffer. SRAM is read only.
+; X = 0, Y = $17, Z set, N clear, V preserved. A = final byte ($5B becomes 0),
+; C reflects the final comparison of A with $58.
+scan_slot0_spheres:
     /* D321 AD ED 76 */ lda sUnk76ED
     /* D324 D0 0A    */ bne @LOC_D330
 
@@ -1716,9 +1776,9 @@ FUNC_D321:
     /* D32E D0 08    */ bne @LOC_D338
 
 @LOC_D330:
-    /* D330 A9 15    */ lda #<sUnk7715
+    /* D330 A9 15    */ lda #<sUnitBuf2
     /* D332 85 00    */ sta zR00
-    /* D334 A9 77    */ lda #>sUnk7715
+    /* D334 A9 77    */ lda #>sUnitBuf2
     /* D336 85 01    */ sta zR00+1
 
 @LOC_D338:

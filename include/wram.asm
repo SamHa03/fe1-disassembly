@@ -193,10 +193,10 @@
     wFightMaxHp   = $030C ; battle unit max hps?
     wFightExp   = $030E
     wFightExpGained   = $030F
-    wUnk0310   = $0310 ; shared with battle data. Tile rectangle header, payload at +1
+    wUnk0310   = $0310 ; battle terrain avoidance pair or tile rectangle header and payload
     wFightStrength = $0312 ; battle unit attacks?
     wFightSkill   = $0314 ; battle unit skills?
-    wFight0316    = $0316
+    wFightWeaponLevel         = $0316 ; two slots, Unit.wlv (+$09)
     wFightSpeed = $0318 ; battle unit speeds?
     wFightLuck   = $031A ; battle unit lucks?
     wFightDefense   = $031C ; battle unit defenses?
@@ -204,18 +204,18 @@
     wFightIid  = $0320 ; Item ids?
     wFightSpriteId            = $0322 ; two slot sprite IDs used by bank $05 at $96D9
     wFightSlot0Uses           = $0324 ; remaining uses, bit 7 inhibits decrement
-    wFight0325 = $0325
+    wFightSlot1Uses           = $0325 ; slot 1 uses, modified by effects $08 and $0D
     wFightResistance = $0326 ; battle unit reses?
     wUnk0328   = $0328
     wFightLevelAfter   = $0329
-    wFight032A = $032A
+    wFightMaxHpAfter          = $032A ; slot 0 result, Unit.hp_max (+$04)
     wFightExpAfter = $032B
-    wFight032C = $032C
-    wFight032D = $032D
-    wFight032E = $032E
-    wFight032F = $032F
-    wFight0330 = $0330
-    wFight0331 = $0331
+    wFightStrengthAfter       = $032C ; slot 0 result, Unit.str (+$07)
+    wFightSkillAfter          = $032D ; slot 0 result, Unit.skl (+$08)
+    wFightWeaponLevelAfter    = $032E ; slot 0 result, Unit.wlv (+$09)
+    wFightSpeedAfter          = $032F ; slot 0 result, Unit.spd (+$0A)
+    wFightLuckAfter           = $0330 ; slot 0 result, Unit.lck (+$0B)
+    wFightDefenseAfter        = $0331 ; slot 0 result, Unit.def (+$0C)
 
     wFightCurrentHp     = $0334 ; battle unit new hps??
     wFightFirstRoundHp        = $0336 ; 2 bytes indexed by target, HP before follow-up
@@ -295,7 +295,7 @@
 
     wUnk0474   = $0474
 
-    wUnk0477   = $0477
+    wFightItemEffectFailed    = $0477 ; set on rejected effects $08/$0D
 
     wFightExpHitCount         = $0479 ; slot 0 hits on the damage EXP path, zero if no HP lost
     wUnk047A   = $047A
@@ -308,7 +308,7 @@
 
     wUnk0487   = $0487 ; 3 bytes, sprite groups
 
-    wUnk048A   = $048A
+    wFightXaneExpBlocked      = $048A ; set when Xane is not a Commando at the EXP check
 
     wPpuScriptBuffer = $04D8 ; RAM script selected by bit 7 of zPpuScriptRequest
 
