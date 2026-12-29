@@ -13,5 +13,5 @@
 - **Naming:**
   - Subroutines: `snake_case` (e.g., `switch_prg_bank`, `calc_battle_damage`)
   - Pointer & Data Tables: `PascalCase` (e.g., `ClassGrowthTable`, `DialoguePointerTable`)
-  - Zero-Page & WRAM Variables: `g_` prefix + `snake_case` (e.g., `g_current_chapter`, `g_cursor_x`)
+  - RAM variables use a lowercase prefix followed by a PascalCase name. Use `z` for zero page (e.g., `zInputHeld`), `w` for WRAM (e.g., `wOamBuf`), and `s` for SRAM (e.g., `sMapNum`).
 - **Documentation:** Every disassembled subroutine must include a header comment explaining its **purpose**, **inputs** (registers/RAM), **outputs**, and **side effects**.
