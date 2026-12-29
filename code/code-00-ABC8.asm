@@ -60,15 +60,15 @@ FUNC_00_ABC8:
     /* AC1A 20 41 AC */ jsr FUNC_00_AC41
 
     /* AC1D 18       */ clc
-    /* AC1E 7D 9B 03 */ adc wUnk039B, X
-    /* AC21 9D 9B 03 */ sta wUnk039B, X
+    /* AC1E 7D 9B 03 */ adc wSpritePixelX, X
+    /* AC21 9D 9B 03 */ sta wSpritePixelX, X
 
     /* AC24 C8       */ iny
     /* AC25 B1 00    */ lda (zR00), Y
 
     /* AC27 18       */ clc
-    /* AC28 7D 9E 03 */ adc wUnk039E, X
-    /* AC2B 9D 9E 03 */ sta wUnk039E, X
+    /* AC28 7D 9E 03 */ adc wSpritePixelY, X
+    /* AC2B 9D 9E 03 */ sta wSpritePixelY, X
 
     /* AC2E FE B9 03 */ inc wUnk03B9, X
 

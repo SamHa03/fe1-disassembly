@@ -982,10 +982,10 @@ unpack_decimal_5_digits:
 ; Purpose: Add two packed two-digit BCD values using binary arithmetic.
 ; Inputs: A and zR03 each hold $00..$99 with valid digits. C adds one if set.
 ; Outputs: A = packed sum modulo 100. C set on decimal carry.
-; Side effects: FUNC_C6BA splits A into zR01/zR02 without changing C.
+; Side effects: prepare_packed_bcd_operands splits A into zR01/zR02 without changing C.
 ; zR02 then holds the partial sum. N/Z/V clobbered. X, Y and zR03 preserved.
 add_packed_bcd:
-    /* C677 20 BA C6 */ jsr FUNC_C6BA
+    /* C677 20 BA C6 */ jsr prepare_packed_bcd_operands
 
     /* C67A 65 01    */ adc zR01
     /* C67C C9 0A    */ cmp #10
@@ -1016,11 +1016,11 @@ add_packed_bcd:
 ; Purpose: Subtract packed BCD A from packed BCD zR03.
 ; Inputs: Two valid digits per byte. Clear C subtracts one extra.
 ; Outputs: A = packed difference modulo 100. C set if no decimal borrow.
-; Side effects: FUNC_C6BA preserves input C. zR01 holds the result units,
+; Side effects: prepare_packed_bcd_operands preserves input C. zR01 holds the result units,
 ; zR02 the subtrahend tens adjusted for borrow. N/Z reflect A, V clobbered.
 ; Preserves X, Y and zR03.
 subtract_packed_bcd:
-    /* C698 20 BA C6 */ jsr FUNC_C6BA
+    /* C698 20 BA C6 */ jsr prepare_packed_bcd_operands
 
     /* C69B E5 01    */ sbc zR01
     /* C69D 85 01    */ sta zR01
@@ -1046,7 +1046,12 @@ subtract_packed_bcd:
     /* C6B7 05 01    */ ora zR01
     /* C6B9 60       */ rts
 
-FUNC_C6BA:
+; Purpose: Prepare the operands for add_packed_bcd and subtract_packed_bcd.
+; Inputs: A and zR03 are packed BCD bytes. Preserve incoming carry/borrow.
+; Outputs: zR01 = A & $0F, zR02 = A & $F0, A = zR03 & $0F.
+; Side effects: One temporary stack byte. X, Y, zR03, C and V preserved.
+; N clears and Z reflects A. No digit validation or decimal adjustment.
+prepare_packed_bcd_operands:
     /* C6BA 48       */ pha
 
     /* C6BB 29 0F    */ and #$0F
@@ -1202,7 +1207,13 @@ ClearDisableDisplay:
 
     /* C750 4C 88 C2 */ jmp ClearOamBuf
 
-FUNC_C753:
+; Purpose: Blank the display at a frame boundary before disabling NMI.
+; Inputs: zPPUMASK and zPPUCTRL. Requires a working frame signal.
+; Outputs: Clear mask bits 3/4 via SetApplyPPUMask, then clear control bit 7.
+; A = new zPPUCTRL. N clear, Z reflects A. X, Y, C and V preserved.
+; Side effects: Clears and polls zFrameEnded, waits for NMI to apply PPUMASK,
+; then writes PPUCTRL directly. Can block if no frame signal arrives.
+disable_rendering_then_nmi:
     /* C753 A5 CC    */ lda zPPUMASK
     /* C755 29 E7    */ and #$E7
     /* C757 20 23 C7 */ jsr SetApplyPPUMask
@@ -1214,7 +1225,13 @@ FUNC_C753:
 
     /* C763 60       */ rts
 
-FUNC_C764:
+; Purpose: Enable NMI before requesting background and sprite rendering.
+; Inputs: zPPUCTRL and zPPUMASK. No register or flag inputs.
+; Outputs: Set control bit 7 and mask bits 1-4, including both left edges.
+; A = nonzero frame signal. N/Z reflect A. X, Y, C and V preserved.
+; Side effects: Writes PPUCTRL immediately. ORA #$1E guarantees the branch
+; to SetApplyPPUMask, which clears zFrameEnded and waits for NMI to set it.
+enable_nmi_then_rendering:
     /* C764 A5 CD    */ lda zPPUCTRL
     /* C766 09 80    */ ora #$80
     /* C768 85 CD    */ sta zPPUCTRL
@@ -1243,7 +1260,12 @@ SetApplyEnableNmi:
     /* C786 09 80    */ ora #$80
     /* C788 D0 ED    */ bne SetApplyPPUControl
 
-FUNC_C78A:
+; Purpose: Wait for a specified number of frame signals.
+; Inputs: A = 1..255 calls to WaitFrame, or 0 for 256 (byte wrap).
+; Outputs: A = 0, C/Z set, N/V clear. X and Y preserved.
+; Side effects: Saves A on the stack across each call. WaitFrame clears
+; and polls zFrameEnded each time. Blocks without a frame signal.
+wait_frames:
 @lop:
     /* C78A 48       */ pha
     /* C78B 20 0D C7 */ jsr WaitFrame
@@ -1255,18 +1277,25 @@ FUNC_C78A:
 
     /* C794 60       */ rts
 
-FUNC_C795:
+; Purpose: Compute a tile address relative to the first PPU nametable.
+; Inputs: zR02 = unsigned row, zR03 = unsigned column. No input flags.
+; Outputs: zR04/zR05 = $2000 + row * 32 + column, low byte first.
+; A and X = original X. Y and zR03 preserved. N/Z reflect X, C/V clear.
+; Side effects: Mul leaves row * 32 in zR00/zR01 and its low byte in zR02.
+; No PPU access or clipping. Rows 0..29 and columns 0..31 address tiles.
+; Larger values can reach attributes, other tables or beyond $3FFF.
+get_nametable_tile_address:
     /* C795 8A       */ txa
     /* C796 48       */ pha
     /* C797 98       */ tya
     /* C798 48       */ pha
 
-    /* C799 A6 03    */ ldx zR03 ; X = X position?
-    /* C79B A4 02    */ ldy zR02 ; Y = Y position? (wow!)
+    /* C799 A6 03    */ ldx zR03 ; column
+    /* C79B A4 02    */ ldy zR02 ; row
 
     /* C79D 84 00    */ sty zR00
 
-    /* C79F A9 20    */ lda #$20
+    /* C79F A9 20    */ lda #SCREEN_TILE_W
     /* C7A1 85 01    */ sta zR01
 
     /* C7A3 20 C9 C6 */ jsr Mul
@@ -1279,7 +1308,7 @@ FUNC_C795:
     /* C7AD 85 04    */ sta zR04
 
     /* C7AF A5 01    */ lda zR01
-    /* C7B1 69 20    */ adc #$20
+    /* C7B1 69 20    */ adc #>PPU_NT0
     /* C7B3 85 05    */ sta zR05
 
     /* C7B5 68       */ pla

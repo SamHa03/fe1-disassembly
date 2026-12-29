@@ -263,8 +263,8 @@
     wUnk0392   = $0392 ; 3 bytes
     wUnk0395   = $0395 ; 3 bytes
     wUnk0398   = $0398 ; 3 bytes, sprite numbers
-    wUnk039B   = $039B ; 3 bytes, sprite Xs
-    wUnk039E   = $039E ; 3 bytes, sprite Ys
+    wSpritePixelX = $039B ; three sprite slots, indexed by X
+    wSpritePixelY = $039E ; three sprite slots, indexed by X
     wUnk03A1   = $03A1 ; 3 bytes, sprite mirroring related
     wUnk03A4   = $03A4 ; 3 bytes, sprite attribute related
     wUnk03A7   = $03A7 ; 3 bytes

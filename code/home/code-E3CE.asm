@@ -134,10 +134,10 @@ FUNC_E47B:
     /* E47B BD 87 04 */ lda wUnk0487, X
     /* E47E 85 3C    */ sta zSpriteGroup
 
-    /* E480 BD 9B 03 */ lda wUnk039B, X
+    /* E480 BD 9B 03 */ lda wSpritePixelX, X
     /* E483 85 35    */ sta zSpriteX
 
-    /* E485 BC 9E 03 */ ldy wUnk039E, X
+    /* E485 BC 9E 03 */ ldy wSpritePixelY, X
     /* E488 88       */ dey
     /* E489 84 34    */ sty zSpriteY
 
@@ -193,15 +193,15 @@ CODE_E4B7:
 @LOC_E4C4:
     /* E4C4 20 26 E4 */ jsr SelectBank_E426
 
-    /* E4C7 BD 9B 03 */ lda wUnk039B, X
+    /* E4C7 BD 9B 03 */ lda wSpritePixelX, X
     /* E4CA 20 9B C3 */ jsr Lsr3
     /* E4CD 85 03    */ sta zR03 ; zR03 = X/8
 
-    /* E4CF BD 9E 03 */ lda wUnk039E, X
+    /* E4CF BD 9E 03 */ lda wSpritePixelY, X
     /* E4D2 20 9B C3 */ jsr Lsr3
     /* E4D5 85 02    */ sta zR02 ; zR02 = Y/8
 
-    /* E4D7 20 95 C7 */ jsr FUNC_C795
+    /* E4D7 20 95 C7 */ jsr get_nametable_tile_address
 
     /* E4DA AD FA BF */ lda EVERYBANK_BFFA
     /* E4DD 85 08    */ sta zR08
