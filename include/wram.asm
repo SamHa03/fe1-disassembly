@@ -200,10 +200,10 @@
     wFightSpeed = $0318 ; battle unit speeds?
     wFightLuck   = $031A ; battle unit lucks?
     wFightDefense   = $031C ; battle unit defenses?
-    wFight031E = $031E
+    wFightRanged              = $031E ; two slot bytes, either nonzero selects ranged checks
     wFightIid  = $0320 ; Item ids?
-    wFight0322 = $0322
-    wFight0324 = $0324
+    wFightSpriteId            = $0322 ; two slot sprite IDs used by bank $05 at $96D9
+    wFightSlot0Uses           = $0324 ; remaining uses, bit 7 inhibits decrement
     wFight0325 = $0325
     wFightResistance = $0326 ; battle unit reses?
     wUnk0328   = $0328
@@ -232,13 +232,13 @@
     wFightCritsFirst    = $034B
     wFightCritsSecond   = $034D
 
-    wUnk034F   = $034F
-    wUnk0350   = $0350
-    wUnk0351   = $0351
-    wUnk0353   = $0353
+    wFightStrikeBlocked       = $034F ; two slot bytes, nonzero skips the strike
+    wFightSlot1StrikeBlocked  = $0350 ; alias for wFightStrikeBlocked+1
+    wFightFirstDamageTaken    = $0351 ; two target slots, damage on first hit phase
+    wFightLastDamageTaken     = $0353 ; two target slots, last hit damage before HP clamp
     wFightDevilRecoil         = $0355 ; nonzero redirects slot 0's first strike to self
     wFightDevilDamage         = $0356 ; self damage when recoil is active
-    wUnk0357   = $0357
+    wFightHpAfterRecoil       = $0357 ; slot 0 HP after devil recoil
     wFightUsesDepleted        = $0358 ; set when slot 0 uses reach zero, blocks its follow-up
     wUnk0359   = $0359
     wUnk035A   = $035A
@@ -247,7 +247,7 @@
     wFightTmpA = $035F
     wFightTmpB = $0360
 
-    wUnk0367 = $0367
+    wFightStrikeDamage        = $0367 ; damage byte after critical adjustment
 
     wUnk0373_2 = $0373
     wUnk0374_2 = $0374
@@ -300,9 +300,9 @@
     wFightExpHitCount         = $0479 ; slot 0 hits on the damage EXP path, zero if no HP lost
     wUnk047A   = $047A
 
-    wUnk047E   = $047E
+    wFightRemoveItem          = $047E ; nonzero requests removal of depleted item in bank $06
 
-    wUnk0482   = $0482
+    wFightStarsphereCount     = $0482 ; Starspheres found in four inventory slots
     wFightForceCrit           = $0483 ; nonzero forces both slot 0 crit flags
     wUnk0484   = $0484
 
@@ -360,7 +360,7 @@
     wUnk05DB   = $05DB
 
     wUnk05DE   = $05DE
-    wUnk05DF   = $05DF
+    wFightRoundCounter        = $05DF ; 0 normal, 1..5 seen on the repeated-round path
 
     wUnk05E8   = $05E8
 

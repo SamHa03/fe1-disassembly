@@ -311,7 +311,7 @@ FUNC_03_812B:
     /* 8138 A8       */ tay
     /* 8139 88       */ dey
 
-    /* 813A B9 C3 D9 */ lda ItemInfo.Unk_D9C3, Y
+    /* 813A B9 C3 D9 */ lda ItemFlags, Y
     /* 813D 29 06    */ and #%00000110
     /* 813F 4A       */ lsr A
     /* 8140 85 AF    */ sta zUnkAF
@@ -1238,7 +1238,7 @@ FUNC_03_85B4:
     /* 85DA A8       */ tay
     /* 85DB 88       */ dey
 
-    /* 85DC B9 C3 D9 */ lda ItemInfo.Unk_D9C3, Y
+    /* 85DC B9 C3 D9 */ lda ItemFlags, Y
     /* 85DF 29 06    */ and #%00000110
     /* 85E1 4A       */ lsr A
     /* 85E2 85 AF    */ sta zUnkAF
@@ -1727,7 +1727,7 @@ FUNC_03_871E:
     /* 882A A8       */ tay
     /* 882B 88       */ dey
 
-    /* 882C B9 C3 D9 */ lda ItemInfo.Unk_D9C3, Y
+    /* 882C B9 C3 D9 */ lda ItemFlags, Y
     /* 882F 29 06    */ and #%00000110
     /* 8831 4A       */ lsr A
 

@@ -141,7 +141,9 @@ ItemInfo.effect:
     /* D9B7 ...      */ .db $00, $00, $00, $00, $00, $00, $00, $00
     /* D9BF ...      */ .db $00, $00, $00, $00
 
-ItemInfo.Unk_D9C3:
+; 92 flag bytes indexed by zero-based item ID. Bits 1 ($02) and 2 ($04)
+; allow close and ranged strikes respectively. Other bits serve other checks.
+ItemFlags:
     /* D9C3 ...      */ .db $0A, $0A, $0A, $0A, $0A, $0A, $0A, $0A
     /* D9CB ...      */ .db $0E, $0A, $4A, $0A, $0A, $0A, $0E, $4E
     /* D9D3 ...      */ .db $0C, $0C, $0C, $0C, $4C, $0C, $0C, $0C
