@@ -43,12 +43,12 @@ FUNC_00_B422:
 
 @LOC_B46E:
     /* B46E A9 40    */ lda #$40
-    /* B470 85 2E    */ sta zUnk2E
+    /* B470 85 2E    */ sta zFrameTimerB
     /* B472 EE 74 04 */ inc wUnk0474
     /* B475 60       */ rts
 
 @LOC_B476:
-    /* B476 A5 2E    */ lda zUnk2E
+    /* B476 A5 2E    */ lda zFrameTimerB
     /* B478 F0 EE    */ beq @LOC_B468
 
     /* B47A A5 30    */ lda zUnk30
@@ -63,12 +63,12 @@ FUNC_00_B422:
 
 @LOC_B486:
     /* B486 A9 40    */ lda #$40
-    /* B488 85 2E    */ sta zUnk2E
+    /* B488 85 2E    */ sta zFrameTimerB
     /* B48A EE 74 04 */ inc wUnk0474
     /* B48D 60       */ rts
 
 @LOC_B48E:
-    /* B48E A5 2E    */ lda zUnk2E
+    /* B48E A5 2E    */ lda zFrameTimerB
     /* B490 F0 D6    */ beq @LOC_B468
 
     /* B492 A5 30    */ lda zUnk30
@@ -93,11 +93,11 @@ FUNC_00_B422:
 
 @LOC_B4AC:
     /* B4AC A9 30    */ lda #$30
-    /* B4AE 85 2E    */ sta zUnk2E
+    /* B4AE 85 2E    */ sta zFrameTimerB
     /* B4B0 EE 74 04 */ inc wUnk0474
 
 @LOC_B4B3:
-    /* B4B3 A5 2E    */ lda zUnk2E
+    /* B4B3 A5 2E    */ lda zFrameTimerB
     /* B4B5 F0 B1    */ beq @LOC_B468
 
 @LOC_B4B7:
@@ -118,13 +118,13 @@ FUNC_00_B422:
 
 @LOC_B4CB:
     /* B4CB A9 20    */ lda #$20
-    /* B4CD 85 2E    */ sta zUnk2E
+    /* B4CD 85 2E    */ sta zFrameTimerB
     /* B4CF A9 08    */ lda #8
     /* B4D1 8D F3 06 */ sta wAudioRequest3
     /* B4D4 EE 74 04 */ inc wUnk0474
 
 @LOC_B4D7:
-    /* B4D7 A5 2E    */ lda zUnk2E
+    /* B4D7 A5 2E    */ lda zFrameTimerB
     /* B4D9 D0 0A    */ bne +
 
     /* B4DB A9 01    */ lda #1
@@ -137,11 +137,11 @@ FUNC_00_B422:
 
 @LOC_B4E6:
     /* B4E6 A9 30    */ lda #$30
-    /* B4E8 85 2E    */ sta zUnk2E
+    /* B4E8 85 2E    */ sta zFrameTimerB
     /* B4EA EE 74 04 */ inc wUnk0474
 
 @LOC_B4ED:
-    /* B4ED A5 2E    */ lda zUnk2E
+    /* B4ED A5 2E    */ lda zFrameTimerB
     /* B4EF D0 0A    */ bne @LOC_B4FB
 
     /* B4F1 8D 74 04 */ sta wUnk0474
@@ -164,10 +164,10 @@ FUNC_00_B422:
     /* B507 A9 08    */ lda #$08
     /* B509 8D F0 06 */ sta wAudioRequest0
     /* B50C A9 20    */ lda #$20
-    /* B50E 85 2E    */ sta zUnk2E
+    /* B50E 85 2E    */ sta zFrameTimerB
 
 @LOC_B510:
-    /* B510 A5 2E    */ lda zUnk2E
+    /* B510 A5 2E    */ lda zFrameTimerB
     /* B512 D0 08    */ bne +
 
     /* B514 A9 40    */ lda #$40
@@ -179,11 +179,11 @@ FUNC_00_B422:
 
 @LOC_B51D:
     /* B51D A9 40    */ lda #$40
-    /* B51F 85 2E    */ sta zUnk2E
+    /* B51F 85 2E    */ sta zFrameTimerB
     /* B521 EE 74 04 */ inc wUnk0474
 
 @LOC_B524:
-    /* B524 A5 2E    */ lda zUnk2E
+    /* B524 A5 2E    */ lda zFrameTimerB
     /* B526 D0 03    */ bne @LOC_B52B
 
     /* B528 4C 68 B4 */ jmp @LOC_B468
@@ -201,7 +201,7 @@ FUNC_00_B422:
 
 @LOC_B537:
     /* B537 A9 60    */ lda #$60
-    /* B539 85 2E    */ sta zUnk2E
+    /* B539 85 2E    */ sta zFrameTimerB
     /* B53B A9 40    */ lda #$40
     /* B53D 8D F3 06 */ sta wAudioRequest3
     /* B540 EE 74 04 */ inc wUnk0474
@@ -223,12 +223,12 @@ FUNC_00_B422:
 
 @LOC_B554:
     /* B554 8E F7 06 */ stx wAudioRequest7
-    /* B557 85 2E    */ sta zUnk2E
+    /* B557 85 2E    */ sta zFrameTimerB
     /* B559 EE 74 04 */ inc wUnk0474
     /* B55C 60       */ rts
 
 @LOC_B55D:
-    /* B55D A5 2E    */ lda zUnk2E
+    /* B55D A5 2E    */ lda zFrameTimerB
     /* B55F D0 0A    */ bne @LOC_B56B
 
 @LOC_B561:

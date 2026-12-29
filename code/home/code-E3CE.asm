@@ -182,7 +182,7 @@ CODE_E4B7:
     /* E4B7 A5 21    */ lda zTransferEnable
     /* E4B9 D0 06    */ bne @LOC_E4C1
 
-    /* E4BB A5 22    */ lda zUnk22
+    /* E4BB A5 22    */ lda zPpuScriptRequest
     /* E4BD D0 02    */ bne @LOC_E4C1
 
     /* E4BF F0 03    */ beq @LOC_E4C4

@@ -2936,9 +2936,9 @@ FUNC_03_8CCE_case_3:
 
     /* 8DFC F0 35    */ beq @LOC_8E33
 
-    /* 8DFE A9 D8    */ lda #<wUnk04D8
+    /* 8DFE A9 D8    */ lda #<wPpuScriptBuffer
     /* 8E00 85 00    */ sta zR00
-    /* 8E02 A9 04    */ lda #>wUnk04D8
+    /* 8E02 A9 04    */ lda #>wPpuScriptBuffer
     /* 8E04 85 01    */ sta zR00+1
 
     /* 8E06 A0 00    */ ldy #0
@@ -2953,7 +2953,7 @@ FUNC_03_8CCE_case_3:
     /* 8E10 D0 F6    */ bne @LOC_8E08
 
     /* 8E12 A9 80    */ lda #$80
-    /* 8E14 85 22    */ sta zUnk22
+    /* 8E14 85 22    */ sta zPpuScriptRequest
 
     /* 8E16 AD 7A 76 */ lda sUnk767A
     /* 8E19 D0 13    */ bne @LOC_8E2E

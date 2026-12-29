@@ -34,7 +34,7 @@
     zUnk1F          db ; 001F
     zFrameEnded     db ; 0020
     zTransferEnable db ; 0021
-    zUnk22          db ; 0022 ; pending transfer id?
+    zPpuScriptRequest db ; 0022 ; 0 idle, $01-$7F bank script, $80-$FF RAM script
     zUnk23          db ; 0023
     zUnk24          db ; 0024
     zUnk25          db ; 0025 ; next game scene id?
@@ -44,10 +44,10 @@
     zBank29         db ; 0029
     .               db ; 002A
     .               db ; 002B
-    zUnk2C          db ; 002C
-    zUnk2D          db ; 002D
-    zUnk2E          db ; 002E
-    .               db ; 002F
+    zTimerDivider   db ; 002C ; reload 9 on underflow
+    zFrameTimerA    db ; 002D
+    zFrameTimerB    db ; 002E
+    zSlowTimer      db ; 002F ; decremented every ten timer ticks
     zUnk30          db ; 0030
     zRngA           db ; 0031
     zRngB           db ; 0032
@@ -310,7 +310,7 @@
 
     wUnk048A   = $048A
 
-    wUnk04D8   = $04D8 ; array (20)
+    wPpuScriptBuffer = $04D8 ; RAM script selected by bit 7 of zPpuScriptRequest
 
     wUnk0500   = $0500 ; some x
     wUnk0501   = $0501 ; some y

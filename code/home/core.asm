@@ -118,8 +118,14 @@ ClearOamBuf:
 @end:
     /* C295 60       */ rts
 
-FUNC_C296:
-    /* C296 A4 22    */ ldy zUnk22
+; Purpose: Service the NMI script request at $C17C. Zero does nothing.
+; Inputs: zPpuScriptRequest selects a 1-based entry via the current bank's
+; $BFC0 pointer, or wPpuScriptBuffer if bit 7 is set.
+; Outputs: Clear the request before playback. Finish with PPUADDR at $0000.
+; Side effects: Active transfers use A/X/Y and zR00-zR01, write PPU data,
+; update the PPUCTRL increment mode and scroll, then reset the address latch.
+run_pending_ppu_script:
+    /* C296 A4 22    */ ldy zPpuScriptRequest
     /* C298 F0 FB    */ beq ClearOamBuf@end
 
     /* C29A 30 30    */ bmi @LOC_C2CC
@@ -140,7 +146,7 @@ FUNC_C296:
 
 @LOC_C2B1:
     /* C2B1 A9 00    */ lda #0
-    /* C2B3 85 22    */ sta zUnk22
+    /* C2B3 85 22    */ sta zPpuScriptRequest
     /* C2B5 20 D2 C2 */ jsr @LOC_C2D2
 
     /* C2B8 AD 02 20 */ lda PPUSTATUS
@@ -153,8 +159,8 @@ FUNC_C296:
     /* C2CB 60       */ rts
 
 @LOC_C2CC:
-    /* C2CC A2 D8    */ ldx #<wUnk04D8
-    /* C2CE A0 04    */ ldy #>wUnk04D8
+    /* C2CC A2 D8    */ ldx #<wPpuScriptBuffer
+    /* C2CE A0 04    */ ldy #>wPpuScriptBuffer
 
     /* C2D0 D0 DF    */ bne @LOC_C2B1
 
@@ -230,21 +236,26 @@ UpdateInput:
     /* C333 85 18    */ sta zInputRepeat
     /* C335 60       */ rts
 
-FUNC_C336:
+; Purpose: Tick two countdowns each call and a third every ten calls.
+; Inputs: zTimerDivider, zFrameTimerA/B and zSlowTimer. No register inputs.
+; Outputs: Nonzero timers count down to zero. A negative divider result
+; reloads 9 and includes zSlowTimer in this tick.
+; Side effects: A holds the old zFrameTimerA, X = $FF, N/Z change. Y preserved.
+tick_countdown_timers:
     /* C336 A2 01    */ ldx #1
-    /* C338 C6 2C    */ dec zUnk2C
+    /* C338 C6 2C    */ dec zTimerDivider
     /* C33A 10 06    */ bpl +
 
     /* C33C A9 09    */ lda #9
-    /* C33E 85 2C    */ sta zUnk2C
+    /* C33E 85 2C    */ sta zTimerDivider
     /* C340 A2 02    */ ldx #2
 
 +:
 @lop:
-    /* C342 B5 2D    */ lda zUnk2D, X
+    /* C342 B5 2D    */ lda zFrameTimerA, X
     /* C344 F0 02    */ beq +
 
-    /* C346 D6 2D    */ dec zUnk2D, X
+    /* C346 D6 2D    */ dec zFrameTimerA, X
 
 +:
     /* C348 CA       */ dex
@@ -345,7 +356,13 @@ Asl3:
     /* C3A3 0A       */ asl A
     /* C3A4 60       */ rts
 
-FUNC_C3A5:
+; Purpose: Flush the RAM transfer queue during NMI at $C179.
+; Inputs: zTransferEnable gates the zero-terminated script at wTransferScr.
+; Outputs: A = 0. After playback clear wTransferCnt, the first script byte
+; and zTransferEnable. A disabled queue stays intact.
+; Side effects: Playback uses X/Y and zR00-zR01, writes PPU data, changes
+; the PPUCTRL increment mode and reapplies scroll.
+flush_ppu_transfer_queue:
     /* C3A5 A5 21    */ lda zTransferEnable
     /* C3A7 F0 15    */ beq @end
 
@@ -555,7 +572,7 @@ EndTransfer:
     /* C4D1 20 A2 C4 */ jsr PutTransferByte
 
     /* C4D4 A5 04    */ lda zR04
-    /* C4D6 20 09 C5 */ jsr FUNC_C509
+    /* C4D6 20 09 C5 */ jsr put_literal_transfer_control
 
     /* C4D9 24 04    */ bit zR04
     /* C4DB 50 01    */ bvc @LOC_C4DE
@@ -596,7 +613,13 @@ EndTransfer:
 
     /* C506 20 AD C4 */ jsr EndTransfer
 
-FUNC_C509:
+; Purpose: Append a transfer control byte for an expanded literal run.
+; Inputs: A = source control, X = wTransferScr offset.
+; Outputs: zR04 keeps A. Store A with repeat bit 6 clear, preserving bit 7.
+; A and zR05 receive the low six bits. X advances and Y is preserved.
+; Side effects: IncTransferCnt changes flags. At the limit it rewinds X to
+; wTransferCnt, terminates the queue and unwinds the enclosing builder.
+put_literal_transfer_control:
     /* C509 85 04    */ sta zR04
 
     /* C50B 29 BF    */ and #%10111111
@@ -704,7 +727,14 @@ GetScreenTilePPUAddr:
 
     /* C57C 60       */ rts
 
-FUNC_C57D:
+; Purpose: Append addressed PPU records, expanding repeated payload bytes.
+; Inputs: zR00-zR01 point to a zero-terminated script. wTransferCnt is the
+; append offset. Each record starts with address high, address low, control.
+; Outputs: Set zTransferEnable, commit each complete record to wTransferScr
+; and advance the pointer to the next record. Terminate at the last commit.
+; Side effects: Uses A/X/Y, flags and zR04-zR05. EndTransfer discards the
+; JSR return address. On overflow the source stays at the unfinished record.
+queue_ppu_script:
     /* C57D AE 80 07 */ ldx wTransferCnt
 
     /* C580 A0 01    */ ldy #1
@@ -721,7 +751,7 @@ FUNC_C57D:
 
     /* C58F C8       */ iny
     /* C590 B1 00    */ lda (zR00), Y
-    /* C592 20 09 C5 */ jsr FUNC_C509
+    /* C592 20 09 C5 */ jsr put_literal_transfer_control
 
     /* C595 24 04    */ bit zR04
     /* C597 50 01    */ bvc @LOC_C59A

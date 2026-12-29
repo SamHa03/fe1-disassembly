@@ -61,7 +61,7 @@ ENTRY_RESET:
     /* C0BD 84 5C    */ sty zChr5C
     /* C0BF 84 25    */ sty zUnk25
     /* C0C1 84 24    */ sty zUnk24
-    /* C0C3 84 22    */ sty zUnk22
+    /* C0C3 84 22    */ sty zPpuScriptRequest
     /* C0C5 8C 80 07 */ sty wTransferCnt
     /* C0C8 8C 81 07 */ sty wTransferScr
     /* C0CB 84 21    */ sty zTransferEnable
@@ -132,7 +132,7 @@ ENTRY_RESET:
     /* C146 85 D0    */ sta zUnkD0
     /* C148 20 8F F2 */ jsr FUNC_F28F
 
-    /* C14B 20 36 C3 */ jsr FUNC_C336
+    /* C14B 20 36 C3 */ jsr tick_countdown_timers
 
     /* C14E E6 30    */ inc zUnk30
     /* C150 A9 00    */ lda #0
@@ -168,9 +168,9 @@ ENTRY_NMI:
     /* C176 A5 01    */ lda zR01
     /* C178 48       */ pha
 
-    /* C179 20 A5 C3 */ jsr FUNC_C3A5
+    /* C179 20 A5 C3 */ jsr flush_ppu_transfer_queue
 
-    /* C17C 20 96 C2 */ jsr FUNC_C296
+    /* C17C 20 96 C2 */ jsr run_pending_ppu_script
 
     /* C17F 20 EC C1 */ jsr apply_high_chr_override
 
