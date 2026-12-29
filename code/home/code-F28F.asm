@@ -17,14 +17,14 @@ FUNC_F28F:
     /* F2A0 A5 25    */ lda zUnk25
     /* F2A2 20 4C C3 */ jsr Switch
 
-    /* F2A5 ...      */ .dw LOC_C034  ; 0
+    /* F2A5 ...      */ .dw far_call_opening_scene  ; 0
     /* F2A7 ...      */ .dw @LOC_F2CB ; 1
     /* F2A9 ...      */ .dw @LOC_F2D8 ; 2
     /* F2AB ...      */ .dw CaseRet   ; 3
     /* F2AD ...      */ .dw @LOC_F323 ; 4
     /* F2AF ...      */ .dw @LOC_F32A ; 5
 
-    /* F2B1 4C 34 C0 */ jmp LOC_C034
+    /* F2B1 4C 34 C0 */ jmp far_call_opening_scene
 
     /* F2B4 A9 04    */ lda #4
     /* F2B6 85 25    */ sta zUnk25
