@@ -4,7 +4,7 @@ FUNC_E65C:
     /* E65F F0 0C    */ beq @end
 
     /* E661 A9 01    */ lda #1
-    /* E663 85 97    */ sta zUnk97
+    /* E663 85 97    */ sta zChrAnimPaused
 
     ; discard return location
     /* E665 68       */ pla

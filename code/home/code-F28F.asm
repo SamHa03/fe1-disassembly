@@ -76,7 +76,7 @@ FUNC_F28F:
 
     /* F2F9 A9 10    */ lda #$10
 
-    /* F2FB 85 98    */ sta zUnk98
+    /* F2FB 85 98    */ sta zChrAnimTimer
     /* F2FD 85 8B    */ sta zUnk8B
     /* F2FF 8D 0D 05 */ sta wUnk050D
 
@@ -90,11 +90,11 @@ FUNC_F28F:
     /* F30F 8D CC 05 */ sta wUnk05CC
     /* F312 8D CD 05 */ sta wUnk05CD
     /* F315 8D CE 05 */ sta wUnk05CE
-    /* F318 85 5D    */ sta zUnk5D
+    /* F318 85 5D    */ sta zHiChrOverrideOn
     /* F31A 8D ED 76 */ sta sUnk76ED
 
     /* F31D A9 01    */ lda #1
-    /* F31F 8D F0 06 */ sta wUnk06F0
+    /* F31F 8D F0 06 */ sta wAudioRequest0
 
     /* F322 60       */ rts
 

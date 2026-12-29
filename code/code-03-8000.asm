@@ -675,7 +675,7 @@ FUNC_03_82BD:
     /* 82F7 20 FA C9 */ jsr CallFarFunc
 
     /* 82FA A9 80    */ lda #$80
-    /* 82FC 8D F0 06 */ sta wUnk06F0
+    /* 82FC 8D F0 06 */ sta wAudioRequest0
 
     /* 82FF D0 15    */ bne @LOC_8316
 
@@ -688,7 +688,7 @@ FUNC_03_82BD:
     /* 8306 A9 AC    */ lda #CELL_CHEST_OPENED
     /* 8308 91 9D    */ sta (zUnitPtrRed), Y
     /* 830A A9 80    */ lda #$80
-    /* 830C 8D F0 06 */ sta wUnk06F0
+    /* 830C 8D F0 06 */ sta wAudioRequest0
     /* 830F A9 01    */ lda #1
     /* 8311 8D 48 05 */ sta wUnk0548
 
@@ -2913,12 +2913,12 @@ FUNC_03_8DC8:
     /* 8DE0 C0 02    */ cpy #2
     /* 8DE2 F0 06    */ beq @LOC_8DEA
 
-    /* 8DE4 8D F2 06 */ sta wUnk06F2
+    /* 8DE4 8D F2 06 */ sta wAudioRequest2
 
     /* 8DE7 4C ED 8D */ jmp FUNC_03_8DED
 
 @LOC_8DEA:
-    /* 8DEA 8D F6 06 */ sta wUnk06F6
+    /* 8DEA 8D F6 06 */ sta wAudioRequest6
 
 FUNC_03_8DED:
     /* 8DED A9 03    */ lda #3
@@ -2928,7 +2928,7 @@ FUNC_03_8DED:
 
 FUNC_03_8CCE_case_3:
     /* 8DF3 A9 01    */ lda #1
-    /* 8DF5 85 97    */ sta zUnk97
+    /* 8DF5 85 97    */ sta zChrAnimPaused
 
     /* 8DF7 A9 71    */ lda #$71
 
@@ -2964,13 +2964,13 @@ FUNC_03_8CCE_case_3:
     /* 8E20 D0 07    */ bne @LOC_8E29
 
     /* 8E22 A9 08    */ lda #8
-    /* 8E24 8D F6 06 */ sta wUnk06F6
+    /* 8E24 8D F6 06 */ sta wAudioRequest6
 
     /* 8E27 D0 05    */ bne @LOC_8E2E
 
 @LOC_8E29:
     /* 8E29 A9 01    */ lda #1
-    /* 8E2B 8D F5 06 */ sta wUnk06F5
+    /* 8E2B 8D F5 06 */ sta wAudioRequest5
 
 @LOC_8E2E:
     /* 8E2E A9 00    */ lda #0
@@ -4248,7 +4248,7 @@ FUNC_03_93EE:
 
 FUNC_03_942B:
     /* 942B A9 80    */ lda #$80
-    /* 942D 8D F0 06 */ sta wUnk06F0
+    /* 942D 8D F0 06 */ sta wAudioRequest0
 
     /* 9430 A6 B3    */ ldx zUnkB3
     /* 9432 20 50 82 */ jsr GetMapCellRowInR04

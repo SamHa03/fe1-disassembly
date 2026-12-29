@@ -56,7 +56,7 @@ FUNC_00_B422:
     /* B47E D0 05    */ bne +
 
     /* B480 A9 02    */ lda #2
-    /* B482 8D F0 06 */ sta wUnk06F0
+    /* B482 8D F0 06 */ sta wAudioRequest0
 
 +:
     /* B485 60       */ rts
@@ -76,19 +76,19 @@ FUNC_00_B422:
     /* B496 D0 05    */ bne +
 
     /* B498 A9 40    */ lda #$40
-    /* B49A 8D F0 06 */ sta wUnk06F0
+    /* B49A 8D F0 06 */ sta wAudioRequest0
 
 +:
     /* B49D 60       */ rts
 
 @LOC_B49E:
     /* B49E A9 01    */ lda #1
-    /* B4A0 8D F7 06 */ sta wUnk06F7
+    /* B4A0 8D F7 06 */ sta wAudioRequest7
     /* B4A3 D0 C3    */ bne @LOC_B468
 
 @LOC_B4A5:
     /* B4A5 A9 02    */ lda #2
-    /* B4A7 8D F0 06 */ sta wUnk06F0
+    /* B4A7 8D F0 06 */ sta wAudioRequest0
     /* B4AA D0 BC    */ bne @LOC_B468
 
 @LOC_B4AC:
@@ -106,21 +106,21 @@ FUNC_00_B422:
     /* B4BB D0 05    */ bne +
 
     /* B4BD A9 02    */ lda #2
-    /* B4BF 8D F0 06 */ sta wUnk06F0
+    /* B4BF 8D F0 06 */ sta wAudioRequest0
 
 +:
     /* B4C2 60       */ rts
 
 @LOC_B4C3:
     /* B4C3 A9 08    */ lda #8
-    /* B4C5 8D F0 06 */ sta wUnk06F0
+    /* B4C5 8D F0 06 */ sta wAudioRequest0
     /* B4C8 4C 68 B4 */ jmp @LOC_B468
 
 @LOC_B4CB:
     /* B4CB A9 20    */ lda #$20
     /* B4CD 85 2E    */ sta zUnk2E
     /* B4CF A9 08    */ lda #8
-    /* B4D1 8D F3 06 */ sta wUnk06F3
+    /* B4D1 8D F3 06 */ sta wAudioRequest3
     /* B4D4 EE 74 04 */ inc wUnk0474
 
 @LOC_B4D7:
@@ -128,7 +128,7 @@ FUNC_00_B422:
     /* B4D9 D0 0A    */ bne +
 
     /* B4DB A9 01    */ lda #1
-    /* B4DD 8D F4 06 */ sta wUnk06F4
+    /* B4DD 8D F4 06 */ sta wAudioRequest4
     /* B4E0 A9 00    */ lda #0
     /* B4E2 8D 74 04 */ sta wUnk0474
 
@@ -146,7 +146,7 @@ FUNC_00_B422:
 
     /* B4F1 8D 74 04 */ sta wUnk0474
     /* B4F4 A9 01    */ lda #1
-    /* B4F6 8D F4 06 */ sta wUnk06F4
+    /* B4F6 8D F4 06 */ sta wAudioRequest4
     /* B4F9 D0 0B    */ bne @LOC_B506
 
 @LOC_B4FB:
@@ -155,14 +155,14 @@ FUNC_00_B422:
     /* B4FF D0 05    */ bne @LOC_B506
 
     /* B501 A9 08    */ lda #8
-    /* B503 8D F0 06 */ sta wUnk06F0
+    /* B503 8D F0 06 */ sta wAudioRequest0
 
 @LOC_B506:
     /* B506 60       */ rts
 
 @LOC_B507:
     /* B507 A9 08    */ lda #$08
-    /* B509 8D F0 06 */ sta wUnk06F0
+    /* B509 8D F0 06 */ sta wAudioRequest0
     /* B50C A9 20    */ lda #$20
     /* B50E 85 2E    */ sta zUnk2E
 
@@ -171,7 +171,7 @@ FUNC_00_B422:
     /* B512 D0 08    */ bne +
 
     /* B514 A9 40    */ lda #$40
-    /* B516 8D F1 06 */ sta wUnk06F1
+    /* B516 8D F1 06 */ sta wAudioRequest1
     /* B519 4C 68 B4 */ jmp @LOC_B468
 
 +:
@@ -194,7 +194,7 @@ FUNC_00_B422:
     /* B52F D0 05    */ bne @LOC_B536
 
     /* B531 A9 02    */ lda #$02
-    /* B533 8D F4 06 */ sta wUnk06F4
+    /* B533 8D F4 06 */ sta wAudioRequest4
 
 @LOC_B536:
     /* B536 60       */ rts
@@ -203,7 +203,7 @@ FUNC_00_B422:
     /* B537 A9 60    */ lda #$60
     /* B539 85 2E    */ sta zUnk2E
     /* B53B A9 40    */ lda #$40
-    /* B53D 8D F3 06 */ sta wUnk06F3
+    /* B53D 8D F3 06 */ sta wAudioRequest3
     /* B540 EE 74 04 */ inc wUnk0474
     /* B543 60       */ rts
 
@@ -222,7 +222,7 @@ FUNC_00_B422:
     /* B552 A9 60    */ lda #$60
 
 @LOC_B554:
-    /* B554 8E F7 06 */ stx wUnk06F7
+    /* B554 8E F7 06 */ stx wAudioRequest7
     /* B557 85 2E    */ sta zUnk2E
     /* B559 EE 74 04 */ inc wUnk0474
     /* B55C 60       */ rts
@@ -235,34 +235,34 @@ FUNC_00_B422:
     /* B561 A9 00    */ lda #$00
     /* B563 8D 74 04 */ sta wUnk0474
     /* B566 A9 01    */ lda #$01
-    /* B568 8D F4 06 */ sta wUnk06F4
+    /* B568 8D F4 06 */ sta wAudioRequest4
 
 @LOC_B56B:
     /* B56B 60       */ rts
 
 @LOC_B56C:
     /* B56C A9 02    */ lda #$02
-    /* B56E 8D F3 06 */ sta wUnk06F3
+    /* B56E 8D F3 06 */ sta wAudioRequest3
     /* B571 A9 00    */ lda #$00
     /* B573 8D 74 04 */ sta wUnk0474
     /* B576 60       */ rts
 
 @LOC_B577:
     /* B577 A9 01    */ lda #$01
-    /* B579 8D F4 06 */ sta wUnk06F4
+    /* B579 8D F4 06 */ sta wAudioRequest4
     /* B57C EE 74 04 */ inc wUnk0474
     /* B57F 60       */ rts
 
 @LOC_B580:
     /* B580 A9 08    */ lda #$08
-    /* B582 8D F0 06 */ sta wUnk06F0
+    /* B582 8D F0 06 */ sta wAudioRequest0
     /* B585 A9 00    */ lda #$00
     /* B587 8D 74 04 */ sta wUnk0474
     /* B58A 60       */ rts
 
 @LOC_B58B:
     /* B58B A9 20    */ lda #$20
-    /* B58D 8D F1 06 */ sta wUnk06F1
+    /* B58D 8D F1 06 */ sta wAudioRequest1
     /* B590 A9 00    */ lda #$00
     /* B592 8D 74 04 */ sta wUnk0474
     /* B595 60       */ rts

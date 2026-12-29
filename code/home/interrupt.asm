@@ -67,7 +67,7 @@ ENTRY_RESET:
     /* C0CB 84 21    */ sty zTransferEnable
     /* C0CD 84 57    */ sty zUnk57
     /* C0CF 84 58    */ sty zUnk58
-    /* C0D1 84 97    */ sty zUnk97
+    /* C0D1 84 97    */ sty zChrAnimPaused
     /* C0D3 C8       */ iny
     /* C0D4 84 23    */ sty zUnk23
     /* C0D6 8C C4 05 */ sty wUnk05C4
@@ -172,7 +172,7 @@ ENTRY_NMI:
 
     /* C17C 20 96 C2 */ jsr FUNC_C296
 
-    /* C17F 20 EC C1 */ jsr FUNC_C1EC
+    /* C17F 20 EC C1 */ jsr apply_high_chr_override
 
     /* C182 20 AD D4 */ jsr FUNC_D4AD
 
@@ -180,9 +180,9 @@ ENTRY_NMI:
 
     /* C188 20 6A C3 */ jsr ApplyPPUScroll
 
-    /* C18B 20 C4 C1 */ jsr FUNC_C1C4
+    /* C18B 20 C4 C1 */ jsr tick_high_chr_animation
 
-    /* C18E 20 FB C1 */ jsr FUNC_C1FB
+    /* C18E 20 FB C1 */ jsr update_banked_audio
 
     /* C191 20 D9 C2 */ jsr UpdateInput
 
@@ -223,22 +223,30 @@ ENTRY_NMI:
     /* C1C2 28       */ plp
     /* C1C3 40       */ rti
 
-FUNC_C1C4:
-    /* C1C4 A5 97    */ lda zUnk97
+; Purpose: Advance the four-step MMC4 high CHR animation from NMI ($C18B).
+; Inputs: zChrAnimPaused, zChrAnimTimer, zChrAnimFrame and zChr52 (bank mask).
+; Outputs: A nonzero pause flag freezes the timer. Otherwise decrement it
+; and advance the frame modulo four only on reaching zero. Reload the
+; new duration in NMIs. An initial zero wraps to $FF on the first tick.
+; Side effects: On advance, update zChr5B/zChr5C and both high CHR registers
+; via SwapHiChrBankA/B, superseding any earlier override. A and N/Z change,
+; Y becomes the new frame on advance. X is preserved.
+tick_high_chr_animation:
+    /* C1C4 A5 97    */ lda zChrAnimPaused
     /* C1C6 D0 1B    */ bne @end
 
-    /* C1C8 C6 98    */ dec zUnk98
+    /* C1C8 C6 98    */ dec zChrAnimTimer
     /* C1CA D0 17    */ bne @end
 
-    /* C1CC A4 99    */ ldy zUnk99
+    /* C1CC A4 99    */ ldy zChrAnimFrame
     /* C1CE C8       */ iny
     /* C1CF 98       */ tya
     /* C1D0 29 03    */ and #$3
     /* C1D2 A8       */ tay
-    /* C1D3 84 99    */ sty zUnk99
+    /* C1D3 84 99    */ sty zChrAnimFrame
 
     /* C1D5 B9 E8 C1 */ lda @duration_lut.w, Y
-    /* C1D8 85 98    */ sta zUnk98
+    /* C1D8 85 98    */ sta zChrAnimTimer
 
     /* C1DA B9 E4 C1 */ lda @chr_bank_lut.w, Y
 
@@ -251,20 +259,33 @@ FUNC_C1C4:
 @chr_bank_lut: .db $18, $19, $15, $19
 @duration_lut: .db  14,   8,  14,   8
 
-FUNC_C1EC:
-    /* C1EC A5 5D    */ lda zUnk5D
+; Purpose: Apply the optional high CHR bank pair early in NMI ($C17F).
+; Inputs: zHiChrOverrideOn enables zHiChrOverrideA and zHiChrOverrideB.
+; Outputs: If enabled, write A and B directly to MMC4CHRHI1 and MMC4CHRHI2.
+; Otherwise leave the mapper unchanged.
+; Side effects: A and N/Z change. X, Y and RAM are preserved. This bypasses
+; zChr52 and the zChr5B/zChr5C shadows and leaves the enable flag set.
+apply_high_chr_override:
+    /* C1EC A5 5D    */ lda zHiChrOverrideOn
     /* C1EE F0 0A    */ beq @end
 
-    /* C1F0 A5 5E    */ lda zUnk5E
+    /* C1F0 A5 5E    */ lda zHiChrOverrideA
     /* C1F2 8D 00 D0 */ sta MMC4CHRHI1
 
-    /* C1F5 A5 5F    */ lda zUnk5F
+    /* C1F5 A5 5F    */ lda zHiChrOverrideB
     /* C1F7 8D 00 E0 */ sta MMC4CHRHI2
 
 @end:
     /* C1FA 60       */ rts
 
-FUNC_C1FB:
+; Purpose: Run the audio driver at PRG $0E:$8000 once per NMI ($C18E).
+; Inputs: zBank29 holds the PRG bank to restore. The driver reads its
+; state and the request bytes at $06F0-$06F9.
+; Outputs: Return with A and MMC4BANK set to zBank29. The driver clears
+; all ten request bytes after processing them.
+; Side effects: Writes MMC4BANK directly so the PRG shadows stay intact.
+; The driver updates audio state and APU registers. X, Y and flags may change.
+update_banked_audio:
     /* C1FB A9 0E    */ lda #$0E
     /* C1FD 8D 00 A0 */ sta MMC4BANK
 

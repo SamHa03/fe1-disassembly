@@ -231,27 +231,27 @@ FUNC_F167:
 
 FUNC_F181:
     /* F181 A9 04    */ lda #$04
-    /* F183 8D F1 06 */ sta wUnk06F1
+    /* F183 8D F1 06 */ sta wAudioRequest1
     /* F186 60       */ rts
 
 FUNC_F187:
     /* F187 A9 01    */ lda #$01
-    /* F189 8D F1 06 */ sta wUnk06F1
+    /* F189 8D F1 06 */ sta wAudioRequest1
     /* F18C 60       */ rts
 
 FUNC_F18D:
     /* F18D A9 08    */ lda #$08
-    /* F18F 8D F1 06 */ sta wUnk06F1
+    /* F18F 8D F1 06 */ sta wAudioRequest1
     /* F192 60       */ rts
 
 FUNC_F193:
     /* F193 A9 10    */ lda #$10
-    /* F195 8D F8 06 */ sta wUnk06F8
+    /* F195 8D F8 06 */ sta wAudioRequest8
     /* F198 60       */ rts
 
 FUNC_F199:
     /* F199 A9 02    */ lda #$02
-    /* F19B 8D F1 06 */ sta wUnk06F1
+    /* F19B 8D F1 06 */ sta wAudioRequest1
     /* F19E 60       */ rts
 
 FUNC_F19F:
@@ -270,7 +270,7 @@ FUNC_F19F:
     /* F1AE 4A       */ lsr A
     /* F1AF A8       */ tay
     /* F1B0 BD B7 F1 */ lda DAT_F1B7.w, X
-    /* F1B3 99 F0 06 */ sta wUnk06F0, Y
+    /* F1B3 99 F0 06 */ sta wAudioRequest0, Y
 
 @end:
     /* F1B6 60       */ rts

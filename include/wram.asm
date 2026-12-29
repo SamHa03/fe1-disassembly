@@ -89,9 +89,9 @@
     zChr5A          db ; 005A
     zChr5B          db ; 005B
     zChr5C          db ; 005C
-    zUnk5D          db ; 005D
-    zUnk5E          db ; 005E
-    zUnk5F          db ; 005F
+    zHiChrOverrideOn db ; 005D ; nonzero writes the override pair every NMI
+    zHiChrOverrideA  db ; 005E ; raw MMC4CHRHI1 value
+    zHiChrOverrideB  db ; 005F ; raw MMC4CHRHI2 value
     zUnk60          db ; 0060
     zUnk61          db ; 0061
     zUnk62          db ; 0062
@@ -120,9 +120,9 @@
     zUnk8A       = $008A
     zUnk8B       = $008B
 
-    zUnk97       = $0097 ; bool: cycle map+unit anims?
-    zUnk98       = $0098 ; map+unit anims cycle timer?
-    zUnk99       = $0099 ; current map+unit anim frame?
+    zChrAnimPaused   = $0097 ; nonzero freezes the high CHR animation
+    zChrAnimTimer    = $0098 ; remaining unpaused NMIs before the next step
+    zChrAnimFrame    = $0099 ; index into the four bank and duration entries
 
     zUnk9B       = $009B ; some map row ptr
     zUnitPtrRed  = $009D ; some unit ptr
@@ -371,15 +371,17 @@
 
     wUnk05F4   = $05F4
 
-    wUnk06F0   = $06F0
-    wUnk06F1   = $06F1
-    wUnk06F2   = $06F2
-    wUnk06F3   = $06F3
-    wUnk06F4   = $06F4
-    wUnk06F5   = $06F5
-    wUnk06F6   = $06F6
-    wUnk06F7   = $06F7
-    wUnk06F8   = $06F8
+    ; PRG $0E:$8000 consumes and clears the ten request bytes at $06F0-$06F9.
+    wAudioRequest0   = $06F0
+    wAudioRequest1   = $06F1
+    wAudioRequest2   = $06F2
+    wAudioRequest3   = $06F3
+    wAudioRequest4   = $06F4
+    wAudioRequest5   = $06F5
+    wAudioRequest6   = $06F6
+    wAudioRequest7   = $06F7
+    wAudioRequest8   = $06F8
+    wAudioRequest9   = $06F9
 
     wUnk0700   = $0700
 
