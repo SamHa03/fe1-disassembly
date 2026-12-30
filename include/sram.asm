@@ -2,12 +2,15 @@
     sBlueUnits   = $6A90 ; dat[081F]
     sRedUnits    = $7078 ; dat[0237]
     sMapCell     = $72AF ; map data
+    sSavedMapViewRow    = $766F ; Saved at $06:$8532, restored at $87EF.
+    sSavedMapViewColumn = $7670 ; Saved at $06:$8537, restored at $87F4.
     sMapNum      = $7674 ; map number
     sTurnNumber  = $7675 ; turn number
     sMapHeight   = $7676 ; map y size
     sMapWidth    = $7677 ; map x size
     sUnk767A     = $767A
     sUnk767F     = $767F
+    sUnk7681     = $7681 ; Start of the $6D-byte clear at $06:$8480.
     sUnk76ED     = $76ED ; orred to class of unit then written to map
     sUnitBuf     = $76F4 ; unit load buf
     sUnitBuf2                 = $7715 ; second unit buffer, selected for slot 0 if $76ED is nonzero

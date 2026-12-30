@@ -115,10 +115,14 @@
     .ends
 
     zUnk84       = $0084
+    zMapScrollDirection = $0087 ; Right/down/left/up masks 1/4/2/8 during step 5.
+    zMapScrollRemaining = $0088 ; Pixels left in the current 16-pixel move.
 
     zMapTileRecordsLeft    = $0089 ; 2 then 1 selects the first then second tile record
     zMapAttributesPending = $008A ; any nonzero value schedules both attribute records
     zUnk8B       = $008B
+    zMapPointRow    = $008E ; View row + 8 at $06:$85AB, also used for unit Y.
+    zMapPointColumn = $008F ; View column + 8 at $06:$85A4, also used for unit X.
 
     zChrAnimPaused   = $0097 ; nonzero freezes the high CHR animation
     zChrAnimTimer    = $0098 ; remaining unpaused NMIs before the next step
@@ -315,6 +319,7 @@
 
     wUnk0500   = $0500 ; some x
     wUnk0501   = $0501 ; some y
+    wScrollDirectionIndex = $0504 ; Step 5 only. Shared scratch outside the pan.
 
     wUnk050D   = $050D
 
@@ -366,6 +371,7 @@
     wWindowLayout   = $05E8 ; Bank $0B layout selector, table at $8006.
 
     wUnk05EA   = $05EA
+    wUnitRestoreStep = $05EE ; $0B:$9F16 selector during gameplay step 2. Reused elsewhere.
 
     wInputDelayCnt = $05F1
     wInputRaw = $05F2
