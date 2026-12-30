@@ -174,7 +174,7 @@ ENTRY_NMI:
 
     /* C17F 20 EC C1 */ jsr apply_high_chr_override
 
-    /* C182 20 AD D4 */ jsr FUNC_D4AD
+    /* C182 20 AD D4 */ jsr service_map_transfers
 
     /* C185 20 33 C7 */ jsr ApplyPPUControls
 

@@ -1,5 +1,7 @@
 
-DAT_F1BF:
+; One byte per cell ID ($00..$CF). Low two bits select the background
+; palette for a 16x16 quadrant. IDs >= $D0 read beyond this table.
+MapCellPalettes:
     /* F1BF ...      */ .db $01, $03, $01, $03, $01, $03, $01, $03
     /* F1C7 ...      */ .db $01, $03, $01, $03, $01, $03, $01, $03
     /* F1CF ...      */ .db $01, $03, $01, $03, $01, $03, $01, $03

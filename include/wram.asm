@@ -116,8 +116,8 @@
 
     zUnk84       = $0084
 
-    zUnk89       = $0089
-    zUnk8A       = $008A
+    zMapTileRecordsLeft    = $0089 ; 2 then 1 selects the first then second tile record
+    zMapAttributesPending = $008A ; any nonzero value schedules both attribute records
     zUnk8B       = $008B
 
     zChrAnimPaused   = $0097 ; nonzero freezes the high CHR animation

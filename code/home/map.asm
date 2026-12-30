@@ -327,37 +327,48 @@ GetMapRowIn6A:
 
     /* D4AC 60       */ rts
 
-FUNC_D4AD:
-    /* D4AD A5 89    */ lda zUnk89
-    /* D4AF D0 05    */ bne @LOC_D4B6
+; Purpose: Service one tile record or, if none pending, both attribute records.
+; Inputs: zMapTileRecordsLeft (0..2), zMapAttributesPending (nonzero requests
+; both), wMapTransferBuffer and PPU shadows. No register or flag inputs.
+; Outputs: Tile path decrements count before lookup, returns A=zPPUSCROLLV,
+; Y=$22 then $44 for counts 2 then 1. Attribute path clears pending, A=0,
+; Y=20. Both leave X=0. Idle returns A=0 with X/Y unchanged. N/Z from A.
+; Side effects: Active paths set shared $1C/1D and write PPU via
+; write_map_ppu_record. C/V preserved. Direct entries bypass pending tests.
+service_map_transfers:
+    /* D4AD A5 89    */ lda zMapTileRecordsLeft
+    /* D4AF D0 05    */ bne @write_tile_record
 
-    /* D4B1 A5 8A    */ lda zUnk8A
-    /* D4B3 D0 19    */ bne @LOC_D4CE
+    /* D4B1 A5 8A    */ lda zMapAttributesPending
+    /* D4B3 D0 19    */ bne @write_attributes
 
     /* D4B5 60       */ rts
 
-@LOC_D4B6:
+; Bank $06 also enters here directly. Count 0 underflows to $FF.
+@write_tile_record:
     /* D4B6 A9 02    */ lda #<wMapTransferBuffer
     /* D4B8 85 1C    */ sta zUnk1C
     /* D4BA A9 03    */ lda #>wMapTransferBuffer
     /* D4BC 85 1D    */ sta zUnk1C+1
 
-    /* D4BE C6 89    */ dec zUnk89
+    /* D4BE C6 89    */ dec zMapTileRecordsLeft
 
-    /* D4C0 A4 89    */ ldy zUnk89
-    /* D4C2 B9 CC D4 */ lda @DAT_D4CC.w, Y
+    /* D4C0 A4 89    */ ldy zMapTileRecordsLeft
+    /* D4C2 B9 CC D4 */ lda @MapTileRecordOffsets.w, Y
 
     /* D4C5 A8       */ tay
 
     /* D4C6 A2 20    */ ldx #$20
-    /* D4C8 4C E7 D4 */ jmp FUNC_D4E7
+    /* D4C8 4C E7 D4 */ jmp write_map_ppu_record
 
     /* D4CB 60       */ rts
 
-@DAT_D4CC:
+; Index by remaining count after DEC. Larger indices read beyond the table.
+@MapTileRecordOffsets:
     /* D4CC ...      */ .db $20+2, $00
 
-@LOC_D4CE:
+; Bank $06 also enters here directly with two 10-byte records.
+@write_attributes:
     /* D4CE A9 02    */ lda #<wMapTransferBuffer
     /* D4D0 85 1C    */ sta zUnk1C
     /* D4D2 A9 03    */ lda #>wMapTransferBuffer
@@ -366,17 +377,25 @@ FUNC_D4AD:
     /* D4D6 A0 00    */ ldy #0
 
     /* D4D8 A2 08    */ ldx #8
-    /* D4DA 20 E7 D4 */ jsr FUNC_D4E7
+    /* D4DA 20 E7 D4 */ jsr write_map_ppu_record
 
     /* D4DD A2 08    */ ldx #8
-    /* D4DF 20 E7 D4 */ jsr FUNC_D4E7
+    /* D4DF 20 E7 D4 */ jsr write_map_ppu_record
 
     /* D4E2 A9 00    */ lda #0
-    /* D4E4 85 8A    */ sta zUnk8A
+    /* D4E4 85 8A    */ sta zMapAttributesPending
 
     /* D4E6 60       */ rts
 
-FUNC_D4E7:
+; Purpose: Stream one [PPU high, low, payload] record horizontally.
+; Inputs: ($1C),Y = header, X = payload bytes (0 means 256), zPPUCTRL
+; and scroll shadows. Requires safe PPU access. No flag inputs.
+; Outputs: X=0, Y advances by 2+length modulo 256 without advancing the
+; base pointer. A=zPPUSCROLLV, N/Z from A. Preserves C/V.
+; Side effects: Read PPUSTATUS to reset latch, write PPUADDR, clear bit 2
+; in PPUCTRL and its shadow, write PPUDATA. Tail-call ApplyPPUScroll
+; for another status read and both scroll writes. No terminator check.
+write_map_ppu_record:
     /* D4E7 AD 02 20 */ lda PPUSTATUS
 
     /* D4EA B1 1C    */ lda (zUnk1C), Y
@@ -406,7 +425,15 @@ FUNC_D4E7:
 
     /* D508 4C 6A C3 */ jmp ApplyPPUScroll
 
-FUNC_D50B:
+; Purpose: Build two nametable attribute records from adjacent cell rows.
+; Inputs: A=upper logical row (0..28 for two stored rows), zR04/05=left
+; attribute address, bit 10 clear. No flag inputs needed for the data.
+; Outputs: Two [high, low, 8 attributes] records and an uncounted zero
+; at $0316. A=X=0, Y=wMapTransferOffset=20, Z=1, N=0.
+; Side effects: Sets zMapCellRowPtr, reads offsets 0..63 without clipping.
+; Leaves $12=32, $13=64, zR02=last attribute. Sets address bit 10 for
+; record two then clears it. C from packing, V preserved. No PPU writes.
+build_map_attribute_row:
     /* D50B 20 A0 D4 */ jsr GetMapRowIn6A
 
     /* D50E A9 00    */ lda #0
@@ -416,17 +443,17 @@ FUNC_D50B:
     /* D515 A9 20    */ lda #$20
     /* D517 85 13    */ sta zUnk13
 
-    /* D519 20 58 D5 */ jsr FUNC_D558
+    /* D519 20 58 D5 */ jsr append_map_attribute_address
 
-    /* D51C 20 3A D5 */ jsr FUNC_D53A
+    /* D51C 20 3A D5 */ jsr append_map_attribute_half_row
 
     /* D51F A5 05    */ lda zR05
     /* D521 09 04    */ ora #%00000100
     /* D523 85 05    */ sta zR05
 
-    /* D525 20 58 D5 */ jsr FUNC_D558
+    /* D525 20 58 D5 */ jsr append_map_attribute_address
 
-    /* D528 20 3A D5 */ jsr FUNC_D53A
+    /* D528 20 3A D5 */ jsr append_map_attribute_half_row
 
     /* D52B A5 05    */ lda zR05
     /* D52D 29 FB    */ and #%11111011
@@ -438,17 +465,24 @@ FUNC_D50B:
 
     /* D539 60       */ rts
 
-FUNC_D53A:
+; Purpose: Pack 16 columns of two cell rows into eight attribute bytes.
+; Inputs: zMapCellRowPtr, $12/$13 = upper/lower byte offsets, WRAM cursor.
+; No flag or initial zR02 value needed for the packed data.
+; Outputs: A=zR02=last byte, X=0, Y=new cursor (+8), N=0, Z=1.
+; Each byte holds TL, TR, BL, BR in bits 1:0, 3:2, 5:4, 7:6 respectively.
+; Side effects: Appends to wMapTransferBuffer, advances both offsets by 16.
+; All cursors wrap at 256. C=penultimate attribute bit 7, V preserved.
+append_map_attribute_half_row:
     /* D53A A2 08    */ ldx #8
 
 @lop:
-    /* D53C 20 6B D5 */ jsr FUNC_D56B
+    /* D53C 20 6B D5 */ jsr pack_upper_cell_palette
 
-    /* D53F 20 6B D5 */ jsr FUNC_D56B
+    /* D53F 20 6B D5 */ jsr pack_upper_cell_palette
 
-    /* D542 20 73 D5 */ jsr FUNC_D573
+    /* D542 20 73 D5 */ jsr pack_lower_cell_palette
 
-    /* D545 20 73 D5 */ jsr FUNC_D573
+    /* D545 20 73 D5 */ jsr pack_lower_cell_palette
 
     /* D548 AC 01 03 */ ldy wMapTransferOffset
     /* D54B A5 02    */ lda zR02
@@ -463,7 +497,12 @@ FUNC_D53A:
 
     /* D557 60       */ rts
 
-FUNC_D558:
+; Purpose: Append the high then low PPU address for an attribute record.
+; Inputs: zR04/05 = little-endian address, wMapTransferOffset = cursor.
+; Outputs: A=low byte, Y=new cursor (+2 modulo 256), N/Z from Y.
+; Side effects: Two unchecked wMapTransferBuffer writes with byte cursor
+; wrap. X, C and V preserved. No hardware access.
+append_map_attribute_address:
     /* D558 AC 01 03 */ ldy wMapTransferOffset
 
     /* D55B A5 05    */ lda zR05
@@ -480,21 +519,43 @@ FUNC_D558:
 
     /* D56A 60       */ rts
 
-FUNC_D56B:
+; Purpose: Shift one upper-row palette into the attribute accumulator.
+; Inputs: zMapCellRowPtr, $12=byte offset, zR02=partial attribute.
+; Outputs: Y=cell ID, zR02=(old >> 2) | ((MapCellPalettes[Y] & 3) << 6).
+; C=old bit 1. A holds old bit 0 in bit 7 and incoming C in bit 6.
+; Side effects: Increments $12 modulo 256, setting N/Z. X/V preserved.
+; No bounds checks. Incoming C does not affect the packed byte.
+pack_upper_cell_palette:
     /* D56B A4 12    */ ldy zUnk12
     /* D56D 20 48 D6 */ jsr FUNC_D648
 
     /* D570 E6 12    */ inc zUnk12
     /* D572 60       */ rts
 
-FUNC_D573:
+; Purpose: Shift one lower-row palette into the attribute accumulator.
+; Inputs: zMapCellRowPtr, $13=byte offset, zR02=partial attribute.
+; Outputs: Y=cell ID, zR02=(old >> 2) | ((MapCellPalettes[Y] & 3) << 6).
+; C=old bit 1. A holds old bit 0 in bit 7 and incoming C in bit 6.
+; Side effects: Increments $13 modulo 256, setting N/Z. X/V preserved.
+; No bounds checks. Incoming C does not affect the packed byte.
+pack_lower_cell_palette:
     /* D573 A4 13    */ ldy zUnk13
     /* D575 20 48 D6 */ jsr FUNC_D648
 
     /* D578 E6 13    */ inc zUnk13
     /* D57A 60       */ rts
 
-FUNC_D57B:
+; Purpose: Pair the last and first rows of a 15-cell-high window for
+; two nametable attribute records via the shared LOC_D5E3 tail.
+; Inputs: wMapRenderRow=r (0..15 for 30 stored rows), zR04/05=left
+; attribute address with bit 10 clear. No register or flag inputs.
+; Outputs: zMapCellRowPtr=row r+14 (upper quadrants), zR06/07=row r
+; (lower). Row addition and doubled pointer indices wrap at 8 bits.
+; A=zR05 with address bit 10 cleared, N/Z from A, X=0, Y=cursor=20.
+; Side effects: Writes two 10-byte records without a terminator or PPU
+; access. $12=32, zR02=last byte, C=previous byte bit 7, V from r+14.
+; No clipping. Caller $06:$AC59 branches on Z clear.
+build_wrapped_map_attribute_row:
     /* D57B AD 00 03 */ lda wMapRenderRow
     /* D57E 20 A0 D4 */ jsr GetMapRowIn6A
 
@@ -642,7 +703,7 @@ FUNC_D648:
 
 FUNC_D64A:
     /* D64A A8       */ tay
-    /* D64B B9 BF F1 */ lda DAT_F1BF.w, Y
+    /* D64B B9 BF F1 */ lda MapCellPalettes.w, Y
 
     /* D64E 29 03    */ and #$3
 
