@@ -26,7 +26,7 @@ stage_sprite_zero_marker:
 ; with group reduced by 12. Restore the group after processing.
 ; Outputs: A=5, X=$FF, N=Z=0. Y/C/V path dependent.
 ; Side effects: Draw base and extra sprites to OAM shadow then set
-; MMC4CHRLO1, or jump to CODE_E4B7 for a deferred nametable transfer.
+; MMC4CHRLO1, or jump to deferred_slot_transfer_path to queue tiles.
 ; Clobbers sprite and pointer scratch. Forces PRG 5 on exit, no bank save.
 render_battle_sprite_slots:
     /* E3E8 A2 02    */ ldx #2
@@ -45,7 +45,7 @@ render_battle_sprite_slots:
     /* E3F8 BD AA 03 */ lda wSlotUseTransfer, X
     /* E3FB F0 03    */ beq @LOC_E400
 
-    /* E3FD 4C B7 E4 */ jmp CODE_E4B7
+    /* E3FD 4C B7 E4 */ jmp deferred_slot_transfer_path
 
 @LOC_E400:
     /* E400 20 26 E4 */ jsr SelectBank_E426
@@ -206,7 +206,7 @@ load_slot_sprite_parameters:
 @end:
     /* E4B6 60       */ rts
 
-CODE_E4B7:
+deferred_slot_transfer_path: ; Both exits resume the slot loop at $E41D.
     /* E4B7 A5 21    */ lda zTransferEnable
     /* E4B9 D0 06    */ bne @LOC_E4C1
 

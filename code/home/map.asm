@@ -546,7 +546,7 @@ pack_lower_cell_palette:
     /* D57A 60       */ rts
 
 ; Purpose: Pair the last and first rows of a 15-cell-high window for
-; two nametable attribute records via the shared LOC_D5E3 tail.
+; two nametable attribute records via map_attribute_pair_tail.
 ; Inputs: wMapRenderRow=r (0..15 for 30 stored rows), zR04/05=left
 ; attribute address with bit 10 clear. No register or flag inputs.
 ; Outputs: zMapCellRowPtr=row r+14 (upper quadrants), zR06/07=row r
@@ -569,7 +569,7 @@ build_wrapped_map_attribute_row:
     /* D58D 69 0E    */ adc #14
     /* D58F 20 A0 D4 */ jsr GetMapRowIn6A
 
-    /* D592 4C E3 D5 */ jmp LOC_D5E3
+    /* D592 4C E3 D5 */ jmp map_attribute_pair_tail
 
 ; Purpose: Build attributes for the bottom pair of a 15-row window.
 ; Inputs: wMapRenderRow=r (0..15 for stored rows), zR04/05=left
@@ -578,7 +578,7 @@ build_wrapped_map_attribute_row:
 ; A=final zR05, N/Z from A, X=0, Y=wMapTransferOffset=20, zUnk12=32.
 ; C=penultimate attribute bit 7, V from r+13. zR02=last attribute.
 ; Side effects: Row arithmetic and doubled indices wrap at 8 bits.
-; No clipping. Jump to LOC_D5E3
+; No clipping. Jump to map_attribute_pair_tail
 ; for two WRAM records. Clears address bit 10. No PPU or SRAM writes.
 build_bottom_pair_attributes:
     /* D595 AD 00 03 */ lda wMapRenderRow
@@ -596,7 +596,7 @@ build_bottom_pair_attributes:
     /* D5AA 69 0D    */ adc #13
     /* D5AC 20 A0 D4 */ jsr GetMapRowIn6A
 
-    /* D5AF 4C E3 D5 */ jmp LOC_D5E3
+    /* D5AF 4C E3 D5 */ jmp map_attribute_pair_tail
 
 ; Purpose: Build attributes for the current and next rows.
 ; Inputs: wMapRenderRow=r (0..28 for stored rows), zR04/05=left
@@ -605,7 +605,7 @@ build_bottom_pair_attributes:
 ; A=final zR05, N/Z from A, X=0, Y=wMapTransferOffset=20, zUnk12=32.
 ; C=penultimate attribute bit 7, V from r+1. zR02=last attribute.
 ; Side effects: Row arithmetic and doubled indices wrap at 8 bits.
-; No clipping. Jump to LOC_D5E3
+; No clipping. Jump to map_attribute_pair_tail
 ; for two WRAM records. Clears address bit 10. No PPU or SRAM writes.
 build_current_next_row_attributes:
     /* D5B2 AD 00 03 */ lda wMapRenderRow
@@ -621,7 +621,7 @@ build_current_next_row_attributes:
     /* D5C3 AD 00 03 */ lda wMapRenderRow
     /* D5C6 20 A0 D4 */ jsr GetMapRowIn6A
 
-    /* D5C9 4C E3 D5 */ jmp LOC_D5E3
+    /* D5C9 4C E3 D5 */ jmp map_attribute_pair_tail
 
 ; Purpose: Build attributes for the previous and current rows.
 ; Inputs: wMapRenderRow=r (1..29 for stored rows), zR04/05=left
@@ -630,7 +630,7 @@ build_current_next_row_attributes:
 ; A=final zR05, N/Z from A, X=0, Y=wMapTransferOffset=20, zUnk12=32.
 ; C=penultimate attribute bit 7, V from r-1. zR02=last attribute.
 ; Side effects: Row arithmetic and doubled indices wrap at 8 bits.
-; At r=0 the upper index becomes $FE. Fall through to LOC_D5E3
+; At r=0 the upper index becomes $FE. Fall through to map_attribute_pair_tail
 ; for two WRAM records. Clears address bit 10. No PPU or SRAM writes.
 build_previous_current_row_attributes:
     /* D5CC AD 00 03 */ lda wMapRenderRow
@@ -648,7 +648,7 @@ build_previous_current_row_attributes:
 
 ; Shared tail for $D57B/$D595/$D5B2/$D5CC. Write columns 0..15 then
 ; 16..31 at the supplied address and address OR $0400. No terminator.
-LOC_D5E3:
+map_attribute_pair_tail:
     /* D5E3 A0 00    */ ldy #0
     /* D5E5 8C 01 03 */ sty wMapTransferOffset
     /* D5E8 84 12    */ sty zUnk12

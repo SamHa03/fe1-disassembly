@@ -147,7 +147,7 @@ run_pending_ppu_script:
 @LOC_C2B1:
     /* C2B1 A9 00    */ lda #0
     /* C2B3 85 22    */ sta zPpuScriptRequest
-    /* C2B5 20 D2 C2 */ jsr @LOC_C2D2
+    /* C2B5 20 D2 C2 */ jsr @run_ppu_transfer_xy
 
     /* C2B8 AD 02 20 */ lda PPUSTATUS
     /* C2BB A9 3F    */ lda #$3F
@@ -164,7 +164,7 @@ run_pending_ppu_script:
 
     /* C2D0 D0 DF    */ bne @LOC_C2B1
 
-@LOC_C2D2:
+@run_ppu_transfer_xy: ; X/Y = low/high. Tail jump retains the return to $C2B8.
     /* C2D2 86 00    */ stx zR00
     /* C2D4 84 01    */ sty zR00+1
     /* C2D6 4C E7 C3 */ jmp BatchPPUTransfer
@@ -389,7 +389,7 @@ flush_ppu_transfer_queue:
 @end:
     /* C3BE 60       */ rts
 
-BatchPPUTransfer@lop:
+BatchPPUTransfer@lop: ; Branch from $C3EE. Resume at $C3E7 after IncR00ByY.
     /* C3BF 8D 06 20 */ sta PPUADDR
     /* C3C2 C8       */ iny
 
