@@ -527,7 +527,7 @@ append_map_attribute_address:
 ; No bounds checks. Incoming C does not affect the packed byte.
 pack_upper_cell_palette:
     /* D56B A4 12    */ ldy zUnk12
-    /* D56D 20 48 D6 */ jsr FUNC_D648
+    /* D56D 20 48 D6 */ jsr pack_map_palette_at_offset
 
     /* D570 E6 12    */ inc zUnk12
     /* D572 60       */ rts
@@ -540,7 +540,7 @@ pack_upper_cell_palette:
 ; No bounds checks. Incoming C does not affect the packed byte.
 pack_lower_cell_palette:
     /* D573 A4 13    */ ldy zUnk13
-    /* D575 20 48 D6 */ jsr FUNC_D648
+    /* D575 20 48 D6 */ jsr pack_map_palette_at_offset
 
     /* D578 E6 13    */ inc zUnk13
     /* D57A 60       */ rts
@@ -571,7 +571,16 @@ build_wrapped_map_attribute_row:
 
     /* D592 4C E3 D5 */ jmp LOC_D5E3
 
-FUNC_D595:
+; Purpose: Build attributes for the bottom pair of a 15-row window.
+; Inputs: wMapRenderRow=r (0..15 for stored rows), zR04/05=left
+; attribute address with bit 10 clear. No register or flag inputs.
+; Outputs: zMapCellRowPtr=upper row r+13, zR06/07=lower row r+14.
+; A=final zR05, N/Z from A, X=0, Y=wMapTransferOffset=20, zUnk12=32.
+; C=penultimate attribute bit 7, V from r+13. zR02=last attribute.
+; Side effects: Row arithmetic and doubled indices wrap at 8 bits.
+; No clipping. Jump to LOC_D5E3
+; for two WRAM records. Clears address bit 10. No PPU or SRAM writes.
+build_bottom_pair_attributes:
     /* D595 AD 00 03 */ lda wMapRenderRow
     /* D598 18       */ clc
     /* D599 69 0E    */ adc #14
@@ -589,7 +598,16 @@ FUNC_D595:
 
     /* D5AF 4C E3 D5 */ jmp LOC_D5E3
 
-FUNC_D5B2:
+; Purpose: Build attributes for the current and next rows.
+; Inputs: wMapRenderRow=r (0..28 for stored rows), zR04/05=left
+; attribute address with bit 10 clear. No register or flag inputs.
+; Outputs: zMapCellRowPtr=upper row r, zR06/07=lower row r+1.
+; A=final zR05, N/Z from A, X=0, Y=wMapTransferOffset=20, zUnk12=32.
+; C=penultimate attribute bit 7, V from r+1. zR02=last attribute.
+; Side effects: Row arithmetic and doubled indices wrap at 8 bits.
+; No clipping. Jump to LOC_D5E3
+; for two WRAM records. Clears address bit 10. No PPU or SRAM writes.
+build_current_next_row_attributes:
     /* D5B2 AD 00 03 */ lda wMapRenderRow
     /* D5B5 18       */ clc
     /* D5B6 69 01    */ adc #1
@@ -605,7 +623,16 @@ FUNC_D5B2:
 
     /* D5C9 4C E3 D5 */ jmp LOC_D5E3
 
-FUNC_D5CC:
+; Purpose: Build attributes for the previous and current rows.
+; Inputs: wMapRenderRow=r (1..29 for stored rows), zR04/05=left
+; attribute address with bit 10 clear. No register or flag inputs.
+; Outputs: zMapCellRowPtr=upper row r-1, zR06/07=lower row r.
+; A=final zR05, N/Z from A, X=0, Y=wMapTransferOffset=20, zUnk12=32.
+; C=penultimate attribute bit 7, V from r-1. zR02=last attribute.
+; Side effects: Row arithmetic and doubled indices wrap at 8 bits.
+; At r=0 the upper index becomes $FE. Fall through to LOC_D5E3
+; for two WRAM records. Clears address bit 10. No PPU or SRAM writes.
+build_previous_current_row_attributes:
     /* D5CC AD 00 03 */ lda wMapRenderRow
     /* D5CF 20 A0 D4 */ jsr GetMapRowIn6A
 
@@ -619,22 +646,24 @@ FUNC_D5CC:
     /* D5DE E9 01    */ sbc #1
     /* D5E0 20 A0 D4 */ jsr GetMapRowIn6A
 
+; Shared tail for $D57B/$D595/$D5B2/$D5CC. Write columns 0..15 then
+; 16..31 at the supplied address and address OR $0400. No terminator.
 LOC_D5E3:
     /* D5E3 A0 00    */ ldy #0
     /* D5E5 8C 01 03 */ sty wMapTransferOffset
     /* D5E8 84 12    */ sty zUnk12
 
-    /* D5EA 20 35 D6 */ jsr FUNC_D635
+    /* D5EA 20 35 D6 */ jsr append_paired_row_address
 
-    /* D5ED 20 03 D6 */ jsr FUNC_D603
+    /* D5ED 20 03 D6 */ jsr append_paired_row_attributes
 
     /* D5F0 A5 05    */ lda zR05
     /* D5F2 09 04    */ ora #$04
     /* D5F4 85 05    */ sta zR05
 
-    /* D5F6 20 35 D6 */ jsr FUNC_D635
+    /* D5F6 20 35 D6 */ jsr append_paired_row_address
 
-    /* D5F9 20 03 D6 */ jsr FUNC_D603
+    /* D5F9 20 03 D6 */ jsr append_paired_row_attributes
 
     /* D5FC A5 05    */ lda zR05
     /* D5FE 29 FB    */ and #$FB
@@ -642,25 +671,33 @@ LOC_D5E3:
 
     /* D602 60       */ rts
 
-FUNC_D603:
+; Purpose: Append eight attribute bytes from two independently selected
+; rows. Pack upper left/right then lower left/right, low bits first.
+; Inputs: zMapCellRowPtr=upper, zR06/07=lower, zUnk12=column (0 or 16),
+; wMapTransferOffset=cursor. No initial register, flag or zR02 required.
+; Outputs: A=zR02=last byte, X=0, Y=new cursor (+8), zUnk12 advances 16.
+; N=0, Z=1, C=bit 7 of the penultimate byte, V preserved.
+; Side effects: Writes wMapTransferBuffer. Both indices wrap modulo 256.
+; Reads 16 cells per row without clipping. No PPU or SRAM writes.
+append_paired_row_attributes:
     /* D603 A2 08    */ ldx #8
 
 @lop:
     /* D605 A4 12    */ ldy zUnk12
-    /* D607 20 48 D6 */ jsr FUNC_D648
+    /* D607 20 48 D6 */ jsr pack_map_palette_at_offset
 
     /* D60A A4 12    */ ldy zUnk12
     /* D60C C8       */ iny
-    /* D60D 20 48 D6 */ jsr FUNC_D648
+    /* D60D 20 48 D6 */ jsr pack_map_palette_at_offset
 
     /* D610 A4 12    */ ldy zUnk12
     /* D612 B1 06    */ lda (zR06), Y
-    /* D614 20 4A D6 */ jsr FUNC_D64A
+    /* D614 20 4A D6 */ jsr pack_map_palette_by_id
 
     /* D617 A4 12    */ ldy zUnk12
     /* D619 C8       */ iny
     /* D61A B1 06    */ lda (zR06), Y
-    /* D61C 20 4A D6 */ jsr FUNC_D64A
+    /* D61C 20 4A D6 */ jsr pack_map_palette_by_id
 
     /* D61F A4 12    */ ldy zUnk12
     /* D621 C8       */ iny
@@ -681,7 +718,13 @@ FUNC_D603:
 
     /* D634 60       */ rts
 
-FUNC_D635:
+; Purpose: Prefix a paired-row attribute payload with its PPU address.
+; Inputs: zR04/05=little-endian address, wMapTransferOffset=byte cursor.
+; Outputs: A=low byte, Y=new cursor (+2 modulo 256), N/Z from Y.
+; Side effects: Writes high then low to wMapTransferBuffer, wrapping the
+; cursor after each byte without checking capacity. Preserves X/C/V.
+; No PPU access.
+append_paired_row_address:
     /* D635 AC 01 03 */ ldy wMapTransferOffset
 
     /* D638 A5 05    */ lda zR05
@@ -698,10 +741,22 @@ FUNC_D635:
 
     /* D647 60       */ rts
 
-FUNC_D648:
+; Purpose: Load a map cell and fall through to pack_map_palette_by_id.
+; Inputs: zMapCellRowPtr plus unsigned Y byte offset, zR02 accumulator.
+; Offsets 0..31 stay in one row. No row check. C affects returned A only.
+; Outputs: Y=cell ID. Same A, zR02 and flags as direct entry below.
+; Side effects: Reads the cell and palette, updates zR02. X/V preserved.
+; No separate return. The shared RTS is at $D656.
+pack_map_palette_at_offset:
     /* D648 B1 6A    */ lda (zMapCellRowPtr), Y
 
-FUNC_D64A:
+; Purpose: Insert one background palette into bits 7..6 of zR02.
+; Inputs: A=cell ID, old=zR02. C affects returned A only. Direct entry
+; skips the cell load. IDs >= $D0 index beyond MapCellPalettes.
+; Outputs: Y=ID, zR02=(old >> 2) | ((MapCellPalettes[Y] & 3) << 6).
+; A=(old bit 0 << 7) | (incoming C << 6), C=old bit 1, N/Z from zR02.
+; Side effects: Replaces the accumulator byte. Preserves X/V. No PPU I/O.
+pack_map_palette_by_id:
     /* D64A A8       */ tay
     /* D64B B9 BF F1 */ lda MapCellPalettes.w, Y
 
