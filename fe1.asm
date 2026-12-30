@@ -150,11 +150,10 @@
 
     .orga $8000
 
-    MapMetatileTiles:
-    /* 8000 */ ; four tile IDs per cell ID, top left/right then bottom left/right
+    /* 8000 */ .include "data/map-metatile-tiles.asm"
 
     .orga $8400
-    dispatch_gameplay_step:
+    /* 8400 */ .include "code/code-06-8400.asm"
 
     .bank 8 slot "ROM-LO"
 
