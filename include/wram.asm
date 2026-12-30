@@ -174,7 +174,7 @@
     zPPUMASK     = $00CC
     zPPUCTRL     = $00CD
 
-    zUnkD0       = $00D0
+    zNmiSpriteZeroCheck = $00D0 ; $05:$8171 enables the NMI check during battle work.
 
     wOamBuf    = $0200 ; 0100
 
@@ -299,6 +299,7 @@
 
     wFightExpHitCount         = $0479 ; slot 0 hits on the damage EXP path, zero if no HP lost
     wSpriteZeroMarkerEnabled   = $047A ; Nonzero stages sprite zero in shadow OAM.
+    wSpriteZeroChrSwitchEnabled = $047B ; Gate the hit wait and CHR zero writes in NMI and PRG 5.
 
     wFightRemoveItem          = $047E ; nonzero requests removal of depleted item in bank $06
 

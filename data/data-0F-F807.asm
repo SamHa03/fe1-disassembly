@@ -1,4 +1,8 @@
 
+    ; PRG $0E:$84E1/$84E8 configure DMC starts on 64-byte boundaries.
+    ; $F800..$F870 (113 bytes) includes seven BASE_BANK bytes before
+    ; this block. $F880..$F980 (257 bytes) includes one after it.
+    ; Preserve both windows. $F871..$F87F has no established role here.
     /* F807 ...      */ .db $B6, $42
     /* F809 ...      */ .db $04, $00, $00, $00, $00, $00, $20, $49
     /* F811 ...      */ .db $B5, $AA, $AA, $4A, $24, $01, $51, $DA

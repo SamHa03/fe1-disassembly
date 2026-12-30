@@ -1,12 +1,14 @@
 
 ; Purpose: Yield the calling update to a pending window operation.
-; Inputs: wWindowState and a JSR return above the outer return address.
-; No register or flag inputs.
-; Outputs: Idle returns A=0, Z=1, N=0, X/Y/C/V intact.
-; Side effects: Set zChrAnimPaused, discard exactly two return bytes, reload
-; the state and jump to dispatch_window_operation. The outer caller
-; resumes after the far return. A=restored bank, N/Z from A. Treat
-; X/Y/C/V, far-call scratch and window state as clobbered.
+; Inputs: wWindowState, JSR return above the update's return, zBank29
+; matching the return bank. Operation 6 needs one-based depth in Y.
+; Outputs: Idle RTS (SP +2), A=0, N=0,Z=1, X/Y/C/V and PRG intact.
+; Active: A=restored bank, N/Z from A, X/Y/C/V handler-dependent.
+; Side effects: Active sets zChrAnimPaused, pulls low/high (SP +2),
+; reloads state and jumps to $E684. Store operation in $05DE and use
+; $0B slot 0 via CallFarFunc ($44..46). $9251 dispatches via Switch
+; ($0C..0F). On normal return restore $29/$51/$A000 and resume the
+; outer caller (net SP +4). No selector check or flag input here.
 service_window_or_return:
     /* E65C AD CC 05 */ lda wWindowState
     /* E65F F0 0C    */ beq @end

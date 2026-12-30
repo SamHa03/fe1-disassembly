@@ -225,7 +225,13 @@
     .dw $AA2B
 
     .orga $FFC0
-    ; $06:$B754 jumps here with the scene dispatcher enabled.
+    ; Purpose: Tail-jump from $06:$B754 to scene 4 setup outside Switch.
+    ; Inputs: Inherited RTS address. Caller increments $23 before JMP.
+    ; Outputs: MemFill returns to that caller (SP +2), A=0, X=Y=$BF,
+    ; Z=1, N=0, C/V unchanged. No mapper writes or register inputs.
+    ; Side effects: Set $25=4, clear $7730..$77EE using $00..03.
+    ; Keep this entry fixed while the bank 6 JMP is raw.
+    prepare_scene_four_entry:
     jmp dispatch_frame@prepare_scene_four
     .db $FF
 

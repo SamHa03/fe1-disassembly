@@ -263,6 +263,15 @@ tick_countdown_timers:
 
     /* C34B 60       */ rts
 
+; Purpose: Tail-dispatch A through little-endian words after JSR Switch.
+; Inputs: P = stacked JSR PC (last operand byte), table bank still mapped.
+; No flag input. Supply an outer return for handlers ending in RTS.
+; Outputs: JMP ($0C) with X/Y restored, A=target high, N/Z from Y,
+; C=selector bit 7, V unchanged. No mapper writes.
+; Side effects: Pull P low then high (SP +2). Save X/Y in $0E/$0F.
+; Read at P+((2*A+1)&$FF) and P+((2*A+2)&$FF) respectively.
+; Indices wrap independently. $7F reads high at P. No bounds check. $0C/$0D changes
+; from P to target. The handler inherits the caller's remaining stack.
 Switch:
     /* C34C 0A       */ asl A
     /* C34D 84 0F    */ sty zSwitchY
@@ -543,6 +552,16 @@ IncTransferCnt:
 
     /* C4AA AE 80 07 */ ldx wTransferCnt
 
+; Purpose: Terminate the transfer queue and exit the enclosing builder.
+; Inputs: X=terminator offset. Stack must hold a disposable JSR return
+; above the builder's return. No flag inputs or bank requirement.
+; Outputs: A=discarded PC high, N/Z from A. X/Y/C/V preserved here.
+; Side effects: Write zero at $0781+X without updating count or enable.
+; PLA twice drops low/high, RTS takes the next PC+1 (SP +4 overall).
+; Direct calls skip $C4A2/$C509/$C5B8. Overflow falls in with X reloaded
+; from wTransferCnt and C set. Below $5F after INX (including wrap),
+; $C4A8 branches to @end alone: RTS, SP +2, A intact, C clear, N/Z
+; from CPX. No termination or unwind on that path.
 EndTransfer:
     /* C4AD A9 00    */ lda #0
     /* C4AF 9D 81 07 */ sta wTransferScr, X
@@ -1767,6 +1786,17 @@ force_chr_bank_bit4:
     /* C9F5 A5 5C    */ lda zChr5C
     /* C9F7 4C C6 C9 */ jmp SwapHiChrBankB
 
+; Purpose: Call a mapped PRG table entry and restore the saved bank.
+; Inputs: A=bank, zFarFuncNum=slot, Y passed through. zBank29 must
+; identify the return bank. Supply a JSR or inherited tail return.
+; Outputs: At target X=(2*slot)&$FF, C=slot bit 7, A=target high,
+; N/Z from A, V unchanged. On balanced return A=$29=$51=saved bank,
+; N/Z from A. X/Y/C/V from handler. No flag inputs to the wrapper.
+; Side effects: Push old $29, SwapBank writes $29/$51/$A000, then push
+; @ret-1 high/low ($CA/$18). JMP via $45/$46 (SP -3) using unchecked
+; $BFA0+X and $BFA1+X. X >= $60 reads fixed ROM. Handler RTS to $CA19,
+; PLA bank, tail SwapBank, RTS to caller (net SP +2). Does not restore
+; slot, pointer, CHR or a divergent hardware mapping. NMI uses $29.
 CallFarFunc:
     /* C9FA AA       */ tax
     /* C9FB A5 29    */ lda zBank29

@@ -999,7 +999,7 @@ apply_slot1_strike:
     /* CF5C AD 55 03 */ lda wFightDevilRecoil
     /* CF5F F0 03    */ beq @LOC_CF64
 
-    /* CF61 20 B2 CF */ jsr LOC_CFB2
+    /* CF61 20 B2 CF */ jsr apply_slot0_recoil_and_exit_strike
 
 @LOC_CF64:
     /* CF64 B9 44 03 */ lda wFightHitsFirst, Y
@@ -1060,7 +1060,16 @@ apply_slot1_strike:
 @end:
     /* CFB1 60       */ rts
 
-LOC_CFB2:
+; Purpose: Apply slot 0 devil recoil and exit the current strike.
+; Inputs: Unblocked first phase, slot 0, recoil set at $CF61. Stack
+; holds $CF63 above the strike return. No register or flag arguments.
+; Outputs: Store ($0334 - $0356) mod 256 in $0357 and $0334, replacing
+; any result with bit 7 set by zero. SEC/SBC sets C=no borrow and V
+; before this clamp. X/Y preserved, A=$CF and N=1,Z=0 from last PLA.
+; Side effects: Pull $63 then $CF and RTS through the outer return
+; (SP +4). Skip $CF64, opponent damage and first-round snapshot.
+; Only temporary HP changes here. No mapper access.
+apply_slot0_recoil_and_exit_strike:
     /* CFB2 AD 34 03 */ lda wFightCurrentHp
     /* CFB5 38       */ sec
     /* CFB6 ED 56 03 */ sbc wFightDevilDamage

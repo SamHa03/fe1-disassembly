@@ -1,10 +1,25 @@
 
+; Purpose: Route IRQ/BRK to the same restart path as reset.
+; Inputs: Hardware stack frame ignored. No register or flag inputs.
+; Outputs: Never returns. Same clobbers as ENTRY_RESET below.
+; Side effects: Abandon interrupted context and reinitialize the machine.
 ENTRY_IRQ:
+; Purpose: Initialize the machine and enter the frame loop. ENTRY_IRQ
+; shares this PC. IRQ/BRK and software jumps restart, never RTI/RTS.
+; Inputs: No register, flag, stack or switchable bank arguments. Needs
+; PPUSTATUS vblank transitions and then recurring NMI for the frame wait.
+; Outputs: No return. SEI/CLD, replace SP with $FF and clear $0000-$07FF
+; via $00/$01, including the stack. A/X/Y and arithmetic flags volatile.
+; Side effects: Initialize scroll, APU and PPU, clear nametables/OAM
+; shadow, set vertical mirroring. $C105 enables NMI before PRG setup.
+; Set control/mask shadows $90/$02, map PRG 6 via $29/$51/$A000.
+; Wait for $20, call Rand and dispatch scene 0 initially. Each returning
+; update ticks timers, increments $30 and clears $20 and $D0.
 ENTRY_RESET:
     /* C075 78       */ sei
     /* C076 D8       */ cld
 
-    ; Initialize PPU?
+    ; Disable rendering and NMI, then observe two vblank flags.
 
     /* C077 A2 00    */ ldx #0
     /* C079 8E 00 20 */ stx PPUCTRL
@@ -23,7 +38,7 @@ ENTRY_RESET:
     /* C089 CA       */ dex
     /* C08A 9A       */ txs
 
-    ; ?
+    ; Clear the CHR shadows before clearing internal RAM.
 
     /* C08B A9 00    */ lda #0
     /* C08D 85 59    */ sta zChr59
@@ -129,7 +144,7 @@ ENTRY_RESET:
 
 @lop:
     /* C144 A9 00    */ lda #0
-    /* C146 85 D0    */ sta zUnkD0
+    /* C146 85 D0    */ sta zNmiSpriteZeroCheck
     /* C148 20 8F F2 */ jsr dispatch_frame
 
     /* C14B 20 36 C3 */ jsr tick_countdown_timers
@@ -137,7 +152,7 @@ ENTRY_RESET:
     /* C14E E6 30    */ inc zUnk30
     /* C150 A9 00    */ lda #0
     /* C152 85 20    */ sta zFrameEnded
-    /* C154 85 D0    */ sta zUnkD0
+    /* C154 85 D0    */ sta zNmiSpriteZeroCheck
 
 @wait_frame:
     /* C156 A5 20    */ lda zFrameEnded
@@ -150,6 +165,18 @@ ENTRY_RESET:
 
     /* C160 4C 44 C1 */ jmp @lop
 
+; Purpose: Service vblank, signal frame completion and optionally split CHR.
+; Inputs: Hardware frame (PCH,PCL,P), stack space, stable OAM/queues,
+; PPU shadows and $29 matching the intended PRG. No CPU register inputs.
+; Outputs: Set zFrameEnded before split wait. Restore $01/$00,Y,X,A,P,
+; then RTI restores interrupted P and PC (no +1). SP +3 from entry.
+; Side effects: Push P,A,X,Y then $00,$01 (six bytes plus nested calls).
+; DMA page 2, flush queue/script, override CHR, service map, reapply PPU
+; and scroll, tick masked CHR animation, map $0E for audio then restore
+; $29 directly, poll input. Other shared RAM is not generally saved.
+; Both gates nonzero: wait for sprite-zero clear then hit (no timeout,
+; requires rendered overlap), zero $D000/$E000 bypassing mask and shadows.
+; Either zero skips polling. SEI does not prevent NMI reentry.
 ENTRY_NMI:
     /* C163 08       */ php
     /* C164 48       */ pha
@@ -194,10 +221,10 @@ ENTRY_NMI:
     /* C19B 68       */ pla
     /* C19C 85 00    */ sta zR00
 
-    /* C19E A5 D0    */ lda $D0
+    /* C19E A5 D0    */ lda zNmiSpriteZeroCheck
     /* C1A0 F0 1B    */ beq @end
 
-    /* C1A2 AD 7B 04 */ lda $047B
+    /* C1A2 AD 7B 04 */ lda wSpriteZeroChrSwitchEnabled
     /* C1A5 F0 16    */ beq @end
 
 @spr0_wait:
