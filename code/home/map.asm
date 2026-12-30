@@ -1,9 +1,14 @@
 
-FUNC_D358:
+; Purpose: Move up one 32-tile row, wrapping within NT0 or NT1.
+; Inputs: zR00/01 = PPU tile address (little endian). No flag inputs.
+; Outputs: Subtract 32 modulo 65536 in place. Add $03C0 once if the
+; result is below $2000 or in $23C0..$23FF. No NT2/NT3 wrap.
+; Side effects: Clobbers A and N/Z/C/V. Preserves X/Y. No PPU access.
+retreat_nametable_row:
     /* D358 A5 00    */ lda zR00
 
     /* D35A 38       */ sec
-    /* D35B E9 20    */ sbc #$20
+    /* D35B E9 20    */ sbc #SCREEN_TILE_W
 
     /* D35D 85 00    */ sta zR00
     /* D35F B0 02    */ bcs @LOC_D363
@@ -13,10 +18,10 @@ FUNC_D358:
 @LOC_D363:
     /* D363 A5 01    */ lda zR00+1
 
-    /* D365 C9 20    */ cmp #$20
+    /* D365 C9 20    */ cmp #>PPU_NT0
     /* D367 90 0E    */ bcc @LOC_D377
 
-    /* D369 C9 24    */ cmp #$24
+    /* D369 C9 24    */ cmp #>PPU_NT1
     /* D36B B0 17    */ bcs @LOC_D384
 
     /* D36D C9 23    */ cmp #$23
@@ -69,9 +74,9 @@ UnpackMap:
     /* D3AD 85 69    */ sta zUnk68+1
 
     /* D3AF A9 AF    */ lda #<sMapCell
-    /* D3B1 85 6A    */ sta zUnk6A
+    /* D3B1 85 6A    */ sta zMapCellRowPtr
     /* D3B3 A9 72    */ lda #>sMapCell
-    /* D3B5 85 6B    */ sta zUnk6A+1
+    /* D3B5 85 6B    */ sta zMapCellRowPtr+1
 
     /* D3B7 A0 00    */ ldy #0
     /* D3B9 B1 68    */ lda (zUnk68), Y
@@ -104,7 +109,7 @@ UnpackMap:
 
 @lop_x:
     /* D3D8 B1 68    */ lda (zUnk68), Y
-    /* D3DA 91 6A    */ sta (zUnk6A), Y
+    /* D3DA 91 6A    */ sta (zMapCellRowPtr), Y
     /* D3DC C8       */ iny
     /* D3DD CC 77 76 */ cpy sMapWidth
     /* D3E0 90 F6    */ bcc @lop_x
@@ -137,11 +142,11 @@ UnpackMap:
 @inc_dst_ptr:
     /* D400 98       */ tya
     /* D401 18       */ clc
-    /* D402 65 6A    */ adc zUnk6A
-    /* D404 85 6A    */ sta zUnk6A
+    /* D402 65 6A    */ adc zMapCellRowPtr
+    /* D404 85 6A    */ sta zMapCellRowPtr
     /* D406 90 02    */ bcc +
 
-    /* D408 E6 6B    */ inc zUnk6A+1
+    /* D408 E6 6B    */ inc zMapCellRowPtr+1
 
 +:
     /* D40A 60       */ rts
@@ -158,20 +163,27 @@ UnpackMap:
 +:
     /* D418 60       */ rts
 
-FUNC_D419:
-    ; Input: A = Row number, zR04 = nt0 ppu address?
+; Purpose: Expand one tile scan row across two nametables in WRAM.
+; Inputs: A = map row 0..29, zUnk13 = upper (0) or lower (1),
+; zR04/05 = NT0 row address, bank $06 mapped. No flag inputs.
+; Outputs: wMapTransferBuffer holds two [high, low, 32 tiles] records
+; then zero. A=0, X=wMapTransferOffset=$44, Y=2*zUnk13+1 (byte).
+; Side effects: Clears address bit 10 after setting it for record two.
+; Sets zMapCellRowPtr, zUnk11=0, zUnk12=32, zR02/03=last tile pointer.
+; N=V=0, Z=1, C=selector bit 7. Reads all 32 cells without clipping.
+build_map_tile_row:
 
     /* D419 20 A0 D4 */ jsr GetMapRowIn6A
 
     /* D41C A9 00    */ lda #0
     /* D41E 85 12    */ sta zUnk12
-    /* D420 8D 01 03 */ sta wUnk0301_2
+    /* D420 8D 01 03 */ sta wMapTransferOffset
 
     ; nametable 0 : cells 0-15
 
-    /* D423 20 44 D4 */ jsr FUNC_D444
+    /* D423 20 44 D4 */ jsr append_map_ppu_address
 
-    /* D426 20 57 D4 */ jsr FUNC_D457
+    /* D426 20 57 D4 */ jsr append_map_half_row
 
     /* D429 A5 05    */ lda zR05
     /* D42B 09 04    */ ora #%00000100
@@ -179,49 +191,61 @@ FUNC_D419:
 
     ; nametable 1 : cells 16-31
 
-    /* D42F 20 44 D4 */ jsr FUNC_D444
+    /* D42F 20 44 D4 */ jsr append_map_ppu_address
 
-    /* D432 20 57 D4 */ jsr FUNC_D457
+    /* D432 20 57 D4 */ jsr append_map_half_row
 
     /* D435 A5 05    */ lda zR05
     /* D437 29 FB    */ and #%11111011
     /* D439 85 05    */ sta zR05
 
-    ; terminate with 0?
+    ; Trailing zero at $0346, excluded from the byte count.
 
-    /* D43B AE 01 03 */ ldx wUnk0301_2
+    /* D43B AE 01 03 */ ldx wMapTransferOffset
 
     /* D43E A9 00    */ lda #0
-    /* D440 9D 02 03 */ sta wUnk0302_2, X
+    /* D440 9D 02 03 */ sta wMapTransferBuffer, X
 
     /* D443 60       */ rts
 
-FUNC_D444:
-    /* D444 AE 01 03 */ ldx wUnk0301_2
+; Purpose: Append the PPU address high byte first to wMapTransferBuffer.
+; Inputs: zR04/05 = little-endian destination, wMapTransferOffset = cursor.
+; Outputs: A=low byte, X=updated cursor (+2), N/Z from X.
+; Side effects: Two unchecked writes with byte cursor wrap. Preserves Y,
+; C and V. No PPU access.
+append_map_ppu_address:
+    /* D444 AE 01 03 */ ldx wMapTransferOffset
 
     /* D447 A5 05    */ lda zR05
-    /* D449 9D 02 03 */ sta wUnk0302_2, X
+    /* D449 9D 02 03 */ sta wMapTransferBuffer, X
 
     /* D44C E8       */ inx
 
     /* D44D A5 04    */ lda zR04
-    /* D44F 9D 02 03 */ sta wUnk0302_2, X
+    /* D44F 9D 02 03 */ sta wMapTransferBuffer, X
 
     /* D452 E8       */ inx
 
-    /* D453 8E 01 03 */ stx wUnk0301_2
+    /* D453 8E 01 03 */ stx wMapTransferOffset
 
     /* D456 60       */ rts
 
-FUNC_D457:
+; Purpose: Append one nametable width of 32 tile IDs from 16 cells.
+; Inputs: zMapCellRowPtr, zUnk12 = column, zUnk13 = tile row (0/1),
+; wMapTransferOffset and bank $06 mapped. No flag inputs.
+; Outputs: A=last right tile, X=new cursor (+32), Y=last pair offset+1.
+; Side effects: Writes wMapTransferBuffer, advances column by 16 (both
+; indices wrap at 256), leaves zUnk11=0 and zR02/03 at last metatile.
+; N=V=0, Z=1, C=zUnk13 bit 7.
+append_map_half_row:
     /* D457 A9 10    */ lda #16
     /* D459 85 11    */ sta zUnk11
 
 @lop_cells:
     /* D45B A4 12    */ ldy zUnk12
-    /* D45D B1 6A    */ lda (zUnk6A), Y
+    /* D45D B1 6A    */ lda (zMapCellRowPtr), Y
 
-    /* D45F 20 69 D4 */ jsr FUNC_D469
+    /* D45F 20 69 D4 */ jsr append_metatile_tile_pair
 
     /* D462 E6 12    */ inc zUnk12
 
@@ -230,35 +254,44 @@ FUNC_D457:
 
     /* D468 60       */ rts
 
-FUNC_D469:
-    ; Input: A = Map Cell Value
+; Purpose: Append two horizontal tile IDs from a bank $06 metatile.
+; Inputs: A=cell ID, zUnk13=0 top or 1 bottom, wMapTransferOffset.
+; Bank $06 must be mapped. No flag inputs.
+; Outputs: zR02/03=record pointer, Y=(2*zUnk13+1) mod 256, A=right
+; tile, X=updated cursor (+2). N/Z from X, C=zUnk13 bit 7, V=0.
+; Side effects: Writes offsets Y-1 and Y to wMapTransferBuffer in order.
+; Cursor wraps per byte. Unchecked selectors can read outside the record.
+append_metatile_tile_pair:
 
-    /* D469 20 84 D4 */ jsr FUNC_D484
+    /* D469 20 84 D4 */ jsr get_metatile_pointer
 
-    /* D46C AE 01 03 */ ldx wUnk0301_2
+    /* D46C AE 01 03 */ ldx wMapTransferOffset
 
     /* D46F A5 13    */ lda zUnk13
     /* D471 0A       */ asl A
     /* D472 A8       */ tay
 
     /* D473 B1 02    */ lda (zR02), Y
-    /* D475 9D 02 03 */ sta wUnk0302_2, X
+    /* D475 9D 02 03 */ sta wMapTransferBuffer, X
 
     /* D478 C8       */ iny
     /* D479 E8       */ inx
 
     /* D47A B1 02    */ lda (zR02), Y
-    /* D47C 9D 02 03 */ sta wUnk0302_2, X
+    /* D47C 9D 02 03 */ sta wMapTransferBuffer, X
 
     /* D47F E8       */ inx
 
-    /* D480 8E 01 03 */ stx wUnk0301_2
+    /* D480 8E 01 03 */ stx wMapTransferOffset
 
     /* D483 60       */ rts
 
-FUNC_D484:
-    ; Input: A = Map Cell Value
-    ; Output: zR02 = DAT_06_8000 + A*4
+; Purpose: Compute the address of a four-byte MapMetatileTiles record.
+; Inputs: A=unsigned cell ID. No flag inputs or bank requirement.
+; Outputs: zR02/03=$8000+4*A ($8000..$83FC), A=high byte, N=1, Z=C=V=0.
+; Side effects: Preserves X/Y. No bounds check or bank switch. Map bank
+; $06 before dereferencing the pointer.
+get_metatile_pointer:
 
     ; zR02 = A*4
     /* D484 85 02    */ sta zR02
@@ -269,12 +302,12 @@ FUNC_D484:
     /* D48E 06 02    */ asl zR02
     /* D490 26 03    */ rol zR02+1
 
-    ; zR02 = DAT_06_8000 + A*4
+    ; zR02 = MapMetatileTiles + A*4
     /* D492 18       */ clc
-    /* D493 A9 00    */ lda #<DAT_06_8000
+    /* D493 A9 00    */ lda #<MapMetatileTiles
     /* D495 65 02    */ adc zR02
     /* D497 85 02    */ sta zR02
-    /* D499 A9 80    */ lda #>DAT_06_8000
+    /* D499 A9 80    */ lda #>MapMetatileTiles
     /* D49B 65 03    */ adc zR02+1
     /* D49D 85 03    */ sta zR02+1
 
@@ -282,15 +315,15 @@ FUNC_D484:
 
 GetMapRowIn6A:
     ; Input: A = Row number
-    ; Output: zUnk6A = Row pointer
+    ; Output: zMapCellRowPtr = Row pointer
 
     /* D4A0 0A       */ asl A
     /* D4A1 A8       */ tay
 
     /* D4A2 B9 3D ED */ lda MapCellRows.w, Y
-    /* D4A5 85 6A    */ sta zUnk6A
+    /* D4A5 85 6A    */ sta zMapCellRowPtr
     /* D4A7 B9 3E ED */ lda MapCellRows.w+1, Y
-    /* D4AA 85 6B    */ sta zUnk6A+1
+    /* D4AA 85 6B    */ sta zMapCellRowPtr+1
 
     /* D4AC 60       */ rts
 
@@ -304,9 +337,9 @@ FUNC_D4AD:
     /* D4B5 60       */ rts
 
 @LOC_D4B6:
-    /* D4B6 A9 02    */ lda #<wUnk0302_2
+    /* D4B6 A9 02    */ lda #<wMapTransferBuffer
     /* D4B8 85 1C    */ sta zUnk1C
-    /* D4BA A9 03    */ lda #>wUnk0302_2
+    /* D4BA A9 03    */ lda #>wMapTransferBuffer
     /* D4BC 85 1D    */ sta zUnk1C+1
 
     /* D4BE C6 89    */ dec zUnk89
@@ -325,9 +358,9 @@ FUNC_D4AD:
     /* D4CC ...      */ .db $20+2, $00
 
 @LOC_D4CE:
-    /* D4CE A9 02    */ lda #<wUnk0302_2
+    /* D4CE A9 02    */ lda #<wMapTransferBuffer
     /* D4D0 85 1C    */ sta zUnk1C
-    /* D4D2 A9 03    */ lda #>wUnk0302_2
+    /* D4D2 A9 03    */ lda #>wMapTransferBuffer
     /* D4D4 85 1D    */ sta zUnk1C+1
 
     /* D4D6 A0 00    */ ldy #0
@@ -377,7 +410,7 @@ FUNC_D50B:
     /* D50B 20 A0 D4 */ jsr GetMapRowIn6A
 
     /* D50E A9 00    */ lda #0
-    /* D510 8D 01 03 */ sta wUnk0301_2
+    /* D510 8D 01 03 */ sta wMapTransferOffset
     /* D513 85 12    */ sta zUnk12
 
     /* D515 A9 20    */ lda #$20
@@ -399,9 +432,9 @@ FUNC_D50B:
     /* D52D 29 FB    */ and #%11111011
     /* D52F 85 05    */ sta zR05
 
-    /* D531 AC 01 03 */ ldy wUnk0301_2
+    /* D531 AC 01 03 */ ldy wMapTransferOffset
     /* D534 A9 00    */ lda #0
-    /* D536 99 02 03 */ sta wUnk0302_2, Y
+    /* D536 99 02 03 */ sta wMapTransferBuffer, Y
 
     /* D539 60       */ rts
 
@@ -417,13 +450,13 @@ FUNC_D53A:
 
     /* D545 20 73 D5 */ jsr FUNC_D573
 
-    /* D548 AC 01 03 */ ldy wUnk0301_2
+    /* D548 AC 01 03 */ ldy wMapTransferOffset
     /* D54B A5 02    */ lda zR02
-    /* D54D 99 02 03 */ sta wUnk0302_2, Y
+    /* D54D 99 02 03 */ sta wMapTransferBuffer, Y
 
     /* D550 C8       */ iny
 
-    /* D551 8C 01 03 */ sty wUnk0301_2
+    /* D551 8C 01 03 */ sty wMapTransferOffset
 
     /* D554 CA       */ dex
     /* D555 D0 E5    */ bne @lop
@@ -431,19 +464,19 @@ FUNC_D53A:
     /* D557 60       */ rts
 
 FUNC_D558:
-    /* D558 AC 01 03 */ ldy wUnk0301_2
+    /* D558 AC 01 03 */ ldy wMapTransferOffset
 
     /* D55B A5 05    */ lda zR05
-    /* D55D 99 02 03 */ sta wUnk0302_2, Y
+    /* D55D 99 02 03 */ sta wMapTransferBuffer, Y
 
     /* D560 C8       */ iny
 
     /* D561 A5 04    */ lda zR04
-    /* D563 99 02 03 */ sta wUnk0302_2, Y
+    /* D563 99 02 03 */ sta wMapTransferBuffer, Y
 
     /* D566 C8       */ iny
 
-    /* D567 8C 01 03 */ sty wUnk0301_2
+    /* D567 8C 01 03 */ sty wMapTransferOffset
 
     /* D56A 60       */ rts
 
@@ -462,15 +495,15 @@ FUNC_D573:
     /* D57A 60       */ rts
 
 FUNC_D57B:
-    /* D57B AD 00 03 */ lda wUnk0300_2
+    /* D57B AD 00 03 */ lda wMapRenderRow
     /* D57E 20 A0 D4 */ jsr GetMapRowIn6A
 
-    /* D581 A5 6A    */ lda zUnk6A
+    /* D581 A5 6A    */ lda zMapCellRowPtr
     /* D583 85 06    */ sta zR06
-    /* D585 A5 6B    */ lda zUnk6A+1
+    /* D585 A5 6B    */ lda zMapCellRowPtr+1
     /* D587 85 07    */ sta zR06+1
 
-    /* D589 AD 00 03 */ lda wUnk0300_2
+    /* D589 AD 00 03 */ lda wMapRenderRow
     /* D58C 18       */ clc
     /* D58D 69 0E    */ adc #14
     /* D58F 20 A0 D4 */ jsr GetMapRowIn6A
@@ -478,17 +511,17 @@ FUNC_D57B:
     /* D592 4C E3 D5 */ jmp LOC_D5E3
 
 FUNC_D595:
-    /* D595 AD 00 03 */ lda wUnk0300_2
+    /* D595 AD 00 03 */ lda wMapRenderRow
     /* D598 18       */ clc
     /* D599 69 0E    */ adc #14
     /* D59B 20 A0 D4 */ jsr GetMapRowIn6A
 
-    /* D59E A5 6A    */ lda zUnk6A
+    /* D59E A5 6A    */ lda zMapCellRowPtr
     /* D5A0 85 06    */ sta zR06
-    /* D5A2 A5 6B    */ lda zUnk6A+1
+    /* D5A2 A5 6B    */ lda zMapCellRowPtr+1
     /* D5A4 85 07    */ sta zR06+1
 
-    /* D5A6 AD 00 03 */ lda wUnk0300_2
+    /* D5A6 AD 00 03 */ lda wMapRenderRow
     /* D5A9 18       */ clc
     /* D5AA 69 0D    */ adc #13
     /* D5AC 20 A0 D4 */ jsr GetMapRowIn6A
@@ -496,38 +529,38 @@ FUNC_D595:
     /* D5AF 4C E3 D5 */ jmp LOC_D5E3
 
 FUNC_D5B2:
-    /* D5B2 AD 00 03 */ lda wUnk0300_2
+    /* D5B2 AD 00 03 */ lda wMapRenderRow
     /* D5B5 18       */ clc
     /* D5B6 69 01    */ adc #1
     /* D5B8 20 A0 D4 */ jsr GetMapRowIn6A
 
-    /* D5BB A5 6A    */ lda zUnk6A
+    /* D5BB A5 6A    */ lda zMapCellRowPtr
     /* D5BD 85 06    */ sta zR06
-    /* D5BF A5 6B    */ lda zUnk6A+1
+    /* D5BF A5 6B    */ lda zMapCellRowPtr+1
     /* D5C1 85 07    */ sta zR06+1
 
-    /* D5C3 AD 00 03 */ lda wUnk0300_2
+    /* D5C3 AD 00 03 */ lda wMapRenderRow
     /* D5C6 20 A0 D4 */ jsr GetMapRowIn6A
 
     /* D5C9 4C E3 D5 */ jmp LOC_D5E3
 
 FUNC_D5CC:
-    /* D5CC AD 00 03 */ lda wUnk0300_2
+    /* D5CC AD 00 03 */ lda wMapRenderRow
     /* D5CF 20 A0 D4 */ jsr GetMapRowIn6A
 
-    /* D5D2 A5 6A    */ lda zUnk6A
+    /* D5D2 A5 6A    */ lda zMapCellRowPtr
     /* D5D4 85 06    */ sta zR06
-    /* D5D6 A5 6B    */ lda zUnk6A+1
+    /* D5D6 A5 6B    */ lda zMapCellRowPtr+1
     /* D5D8 85 07    */ sta zR06+1
 
-    /* D5DA AD 00 03 */ lda wUnk0300_2
+    /* D5DA AD 00 03 */ lda wMapRenderRow
     /* D5DD 38       */ sec
     /* D5DE E9 01    */ sbc #1
     /* D5E0 20 A0 D4 */ jsr GetMapRowIn6A
 
 LOC_D5E3:
     /* D5E3 A0 00    */ ldy #0
-    /* D5E5 8C 01 03 */ sty wUnk0301_2
+    /* D5E5 8C 01 03 */ sty wMapTransferOffset
     /* D5E8 84 12    */ sty zUnk12
 
     /* D5EA 20 35 D6 */ jsr FUNC_D635
@@ -573,14 +606,14 @@ FUNC_D603:
     /* D622 C8       */ iny
     /* D623 84 12    */ sty zUnk12
 
-    /* D625 AC 01 03 */ ldy wUnk0301_2
+    /* D625 AC 01 03 */ ldy wMapTransferOffset
 
     /* D628 A5 02    */ lda zR02
-    /* D62A 99 02 03 */ sta wUnk0302_2, Y
+    /* D62A 99 02 03 */ sta wMapTransferBuffer, Y
 
     /* D62D C8       */ iny
 
-    /* D62E 8C 01 03 */ sty wUnk0301_2
+    /* D62E 8C 01 03 */ sty wMapTransferOffset
 
     /* D631 CA       */ dex
     /* D632 D0 D1    */ bne @lop
@@ -588,24 +621,24 @@ FUNC_D603:
     /* D634 60       */ rts
 
 FUNC_D635:
-    /* D635 AC 01 03 */ ldy wUnk0301_2
+    /* D635 AC 01 03 */ ldy wMapTransferOffset
 
     /* D638 A5 05    */ lda zR05
-    /* D63A 99 02 03 */ sta wUnk0302_2, Y
+    /* D63A 99 02 03 */ sta wMapTransferBuffer, Y
 
     /* D63D C8       */ iny
 
     /* D63E A5 04    */ lda zR04
-    /* D640 99 02 03 */ sta wUnk0302_2, Y
+    /* D640 99 02 03 */ sta wMapTransferBuffer, Y
 
     /* D643 C8       */ iny
 
-    /* D644 8C 01 03 */ sty wUnk0301_2
+    /* D644 8C 01 03 */ sty wMapTransferOffset
 
     /* D647 60       */ rts
 
 FUNC_D648:
-    /* D648 B1 6A    */ lda (zUnk6A), Y
+    /* D648 B1 6A    */ lda (zMapCellRowPtr), Y
 
 FUNC_D64A:
     /* D64A A8       */ tay

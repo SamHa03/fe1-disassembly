@@ -31,6 +31,7 @@ MapMovementRows:
     .dw sMapMovement+$1C*MAP_ROW_MAX_LENGTH
     .dw sMapMovement+$1D*MAP_ROW_MAX_LENGTH
 
+; 30 little-endian SRAM row pointers, indexed by 2*y. Each cell is one metatile ID.
 MapCellRows:
     .dw sMapCell+$00*MAP_ROW_MAX_LENGTH
     .dw sMapCell+$01*MAP_ROW_MAX_LENGTH

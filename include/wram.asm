@@ -100,7 +100,7 @@
     zUnk65          dw ; 0065
     zUnk67          db ; 0067
     zUnk68          dw ; 0068 ; map src ptr?
-    zUnk6A          dw ; 006A ; map dst ptr?
+    zMapCellRowPtr  dw ; 006A ; map cell row in SRAM, stride 32
     zMapMovementRow dw ; 006C
     zUnk6E          dw ; 006E
     zUnk70          db ; 0070
@@ -178,9 +178,9 @@
 
     wOamBuf    = $0200 ; 0100
 
-    wUnk0300_2 = $0300 ; a map row number
-    wUnk0301_2 = $0301 ; a counter
-    wUnk0302_2 = $0302 ; an array
+    wMapRenderRow      = $0300 ; logical cell row, zero based
+    wMapTransferOffset = $0301 ; byte cursor, overlaps wFightResolved
+    wMapTransferBuffer = $0302 ; map staging, overlaps battle state
 
     wFightResolved            = $0301 ; nonzero skips resolution, shared with map counter
     wFightFirstSlot           = $0302 ; first acting slot (0 or 1), shared with map storage

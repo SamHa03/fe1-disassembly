@@ -25,9 +25,9 @@ FUNC_E70C:
     /* E70F A5 63    */ lda zUnk63
     /* E711 20 A0 D4 */ jsr GetMapRowIn6A
     /* E714 A4 64    */ ldy zUnk64
-    /* E716 B1 6A    */ lda (zUnk6A), Y
+    /* E716 B1 6A    */ lda (zMapCellRowPtr), Y
 
-    /* E718 20 84 D4 */ jsr FUNC_D484
+    /* E718 20 84 D4 */ jsr get_metatile_pointer
 
     /* E71B A9 06    */ lda #$6
     /* E71D 8D 00 A0 */ sta MMC4BANK

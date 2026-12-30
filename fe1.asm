@@ -150,8 +150,8 @@
 
     .orga $8000
 
-    DAT_06_8000:
-    /* 8000 */ ; map related data, 4 bytes for each id
+    MapMetatileTiles:
+    /* 8000 */ ; four tile IDs per cell ID, top left/right then bottom left/right
 
     .bank 8 slot "ROM-LO"
 
