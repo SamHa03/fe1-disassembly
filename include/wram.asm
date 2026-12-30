@@ -35,9 +35,9 @@
     zFrameEnded     db ; 0020
     zTransferEnable db ; 0021
     zPpuScriptRequest db ; 0022 ; 0 idle, $01-$7F bank script, $80-$FF RAM script
-    zUnk23          db ; 0023
-    zUnk24          db ; 0024
-    zUnk25          db ; 0025 ; next game scene id?
+    zSceneDispatchEnabled          db ; 0023 Zero selects gameplay, nonzero selects the scene table.
+    zGameplayStep          db ; 0024 Bank $06:$8400 step index.
+    zSceneId          db ; 0025 Scene table index when scene dispatch is enabled.
     zUnk26          db ; 0026
     .               db ; 0027
     .               db ; 0028
@@ -95,8 +95,8 @@
     zUnk60          db ; 0060
     zUnk61          db ; 0061
     zUnk62          db ; 0062
-    zUnk63          db ; 0063 ; cam x? y?
-    zUnk64          db ; 0064 ; cam y? x?
+    zMapViewRow          db ; 0063 Top logical map row in cells.
+    zMapViewColumn          db ; 0064 Left logical map column in cells.
     zUnk65          dw ; 0065
     zUnk67          db ; 0067
     zUnk68          dw ; 0068 ; map src ptr?

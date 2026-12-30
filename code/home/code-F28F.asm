@@ -1,22 +1,32 @@
 
-FUNC_F28F:
+; Purpose: Dispatch the main loop update before the countdown timers.
+; Inputs: zSceneDispatchEnabled, zSceneId or zGameplayStep. PRG $06
+; expected for gameplay. No common register or flag inputs.
+; Outputs: Handler-specific. Treat A/X/Y and N/Z/C/V as clobbered.
+; Side effects: Reset zSpriteIt. Zero gate jumps to bank $06:$8400.
+; Otherwise hide OAM sprites and use Switch ($0C..0F), which pops its
+; own JSR return and jumps through the inline table. No index check.
+; Handlers can change banks, queue graphics and audio or reset state.
+dispatch_frame:
     /* F28F A9 00    */ lda #0
     /* F291 85 37    */ sta zSpriteIt
 
-    /* F293 A5 23    */ lda zUnk23
+    /* F293 A5 23    */ lda zSceneDispatchEnabled
     /* F295 F0 03    */ beq @LOC_F29A
 
     /* F297 4C 9D F2 */ jmp @LOC_F29D
 
 @LOC_F29A:
-    /* F29A 4C 00 84 */ jmp $8400
+    /* F29A 4C 00 84 */ jmp dispatch_gameplay_step
 
 @LOC_F29D:
     /* F29D 20 88 C2 */ jsr ClearOamBuf
 
-    /* F2A0 A5 25    */ lda zUnk25
+    /* F2A0 A5 25    */ lda zSceneId
     /* F2A2 20 4C C3 */ jsr Switch
 
+; Switch reads these six words relative to its stacked return address.
+@SceneHandlers:
     /* F2A5 ...      */ .dw far_call_opening_scene  ; 0
     /* F2A7 ...      */ .dw @LOC_F2CB ; 1
     /* F2A9 ...      */ .dw @LOC_F2D8 ; 2
@@ -26,8 +36,10 @@ FUNC_F28F:
 
     /* F2B1 4C 34 C0 */ jmp far_call_opening_scene
 
+; Separate entry via $FFC0, outside the six-case table.
+@prepare_scene_four:
     /* F2B4 A9 04    */ lda #4
-    /* F2B6 85 25    */ sta zUnk25
+    /* F2B6 85 25    */ sta zSceneId
 
     /* F2B8 A9 30    */ lda #<sUnk7730
     /* F2BA 85 00    */ sta zR00
@@ -47,11 +59,13 @@ FUNC_F28F:
     /* F2CB A9 02    */ lda #$02
     /* F2CD 20 A6 C9 */ jsr SwapBank
 
-    /* F2D0 20 FA BF */ jsr $BFFA
+    /* F2D0 20 FA BF */ jsr EVERYBANK_BFFA ; $02:$BFFA jumps to $A64E
 
     /* F2D3 A9 06    */ lda #$06
     /* F2D5 4C A6 C9 */ jmp SwapBank
 
+; Queue tile $FF at NT0 and return to gameplay. PutTransferByte can
+; discard its own return and exit the dispatcher at the $5F limit.
 @LOC_F2D8:
     /* F2D8 AE 80 07 */ ldx wTransferCnt
 
@@ -82,8 +96,8 @@ FUNC_F28F:
 
     /* F302 A9 00    */ lda #0
 
-    /* F304 85 23    */ sta zUnk23
-    /* F306 85 24    */ sta zUnk24
+    /* F304 85 23    */ sta zSceneDispatchEnabled
+    /* F306 85 24    */ sta zGameplayStep
     /* F308 85 84    */ sta zUnk84
     /* F30A 85 26    */ sta zUnk26
     /* F30C 8D DB 05 */ sta wUnk05DB
@@ -98,11 +112,13 @@ FUNC_F28F:
 
     /* F322 60       */ rts
 
+; A=4 is both the bank and the slot ($04:$BFA8 -> $9EC6).
 @LOC_F323:
     /* F323 A9 04    */ lda #$04
     /* F325 85 44    */ sta zFarFuncNum
     /* F327 4C FA C9 */ jmp CallFarFunc
 
+; Nonzero selects $04 slot 2. Zero selects $0B slot 10.
 @LOC_F32A:
     /* F32A AD F4 05 */ lda wUnk05F4
     /* F32D F0 09    */ beq @LOC_F338

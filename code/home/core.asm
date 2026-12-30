@@ -50,10 +50,10 @@ MemFill:
 ClearNameTables:
     /* C23D 20 52 C2 */ jsr @clear_nt_0
 
-    /* C240 A5 23    */ lda zUnk23
+    /* C240 A5 23    */ lda zSceneDispatchEnabled
     /* C242 F0 06    */ beq @clear_nt_1
 
-    /* C244 A5 25    */ lda zUnk25
+    /* C244 A5 25    */ lda zSceneId
     /* C246 C9 1D    */ cmp #$1D
     /* C248 F0 04    */ beq @clear_nt_2
 

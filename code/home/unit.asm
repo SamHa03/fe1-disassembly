@@ -138,7 +138,14 @@ GetEnemyUnitsInR00:
 
     /* F122 60       */ rts
 
-FUNC_F123:
+; Purpose: Find the next nonzero +$12 byte other than $FF or $F0.
+; Inputs: zUnitLoadDst points one Unit before the first candidate.
+; Outputs: Advance pointer by $1B modulo 65536 before each test. PID
+; zero ends search (A=Y=0, C=Z=1, N=0). Match returns C=Z=0, Y=$12,
+; A=field, N from A-$F0. X preserved. V from last low-byte addition.
+; Side effects: Updates pointer only. No bounds check or input flags.
+; Unmarked here means only that neither excluded byte was seen.
+next_unit_with_nonzero_unmarked_status:
 @lop:
     /* F123 A9 1B    */ lda #_sizeof_Unit
     /* F125 18       */ clc
@@ -170,17 +177,25 @@ FUNC_F123:
 @end:
     /* F145 60       */ rts
 
-FUNC_F146:
+; Purpose: Find the next record with $FF or $F0 at +$12.
+; Inputs: zUnitPtr72 points one Unit before the first candidate.
+; Outputs: Advance by $1B modulo 65536 before testing PID at +0.
+; PID zero returns C=1, A=Y=0. Match returns C=0, Y=$12, A=field.
+; Both return N=0, Z=1. X preserved. V from last low-byte addition.
+; Side effects: Updates pointer only. No count limit or input flags.
+next_unit_with_ff_or_f0_status:
 @lop:
     /* F146 A9 1B    */ lda #_sizeof_Unit
     /* F148 18       */ clc
     /* F149 65 72    */ adc zUnitPtr72
     /* F14B 85 72    */ sta zUnitPtr72
-    /* F14D 90 02    */ bcc +
+    /* F14D 90 02    */ bcc @check_current_unit
 
     /* F14F E6 73    */ inc zUnitPtr72+1
 
-+:
+; Bank $02 also calls here with the first candidate already in zUnitPtr72.
+; Same return contract. V is unchanged if the first test returns.
+@check_current_unit:
     /* F151 A0 00    */ ldy #Unit.pid
     /* F153 B1 72    */ lda (zUnitPtr72), Y
 
@@ -202,7 +217,14 @@ FUNC_F146:
 @end:
     /* F166 60       */ rts
 
-FUNC_F167:
+; Purpose: Compare up to 54 PID bytes, including empty slots.
+; Inputs: A=PID (zero allowed), zR00/01=first Unit. No flag inputs.
+; Outputs: C=0 on match, X=index. C=1 on exhaustion, X=54 with
+; pointer still at index 53. A=last tested PID, Y=0, Z=1, N=0.
+; V from last low-byte addition, unchanged for a first-slot match.
+; Side effects: Save key in zR08. Advance zR00/01 by $1B per step
+; modulo 65536. No +$12 filter, early zero stop or record writes.
+find_pid_in_54_unit_slots:
     /* F167 85 08    */ sta zR08
 
     /* F169 A2 00    */ ldx #0
@@ -229,32 +251,59 @@ FUNC_F167:
 @end:
     /* F180 60       */ rts
 
-FUNC_F181:
+; Purpose: Request audio slot 1, bit 2 (mask $04).
+; Inputs: None. Independent entry with its own RTS.
+; Outputs: A=$04, N=Z=0. X/Y/C/V preserved.
+; Side effects: Replace wAudioRequest1. No merge or direct APU write.
+request_audio_slot_1_bit_2:
     /* F181 A9 04    */ lda #$04
     /* F183 8D F1 06 */ sta wAudioRequest1
     /* F186 60       */ rts
 
-FUNC_F187:
+; Purpose: Request audio slot 1, bit 0 (mask $01).
+; Inputs: None. Independent entry with its own RTS.
+; Outputs: A=$01, N=Z=0. X/Y/C/V preserved.
+; Side effects: Replace wAudioRequest1. No merge or direct APU write.
+request_audio_slot_1_bit_0:
     /* F187 A9 01    */ lda #$01
     /* F189 8D F1 06 */ sta wAudioRequest1
     /* F18C 60       */ rts
 
-FUNC_F18D:
+; Purpose: Request audio slot 1, bit 3 (mask $08).
+; Inputs: None. Independent entry with its own RTS.
+; Outputs: A=$08, N=Z=0. X/Y/C/V preserved.
+; Side effects: Replace wAudioRequest1. No merge or direct APU write.
+request_audio_slot_1_bit_3:
     /* F18D A9 08    */ lda #$08
     /* F18F 8D F1 06 */ sta wAudioRequest1
     /* F192 60       */ rts
 
-FUNC_F193:
+; Purpose: Request audio slot 8, bit 4 (mask $10).
+; Inputs: None. Independent entry with its own RTS.
+; Outputs: A=$10, N=Z=0. X/Y/C/V preserved.
+; Side effects: Replace wAudioRequest8. No merge or direct APU write.
+request_audio_slot_8_bit_4:
     /* F193 A9 10    */ lda #$10
     /* F195 8D F8 06 */ sta wAudioRequest8
     /* F198 60       */ rts
 
-FUNC_F199:
+; Purpose: Request audio slot 1, bit 1 (mask $02).
+; Inputs: None. Independent entry with its own RTS.
+; Outputs: A=$02, N=Z=0. X/Y/C/V preserved.
+; Side effects: Replace wAudioRequest1. No merge or direct APU write.
+request_audio_slot_1_bit_1:
     /* F199 A9 02    */ lda #$02
     /* F19B 8D F1 06 */ sta wAudioRequest1
     /* F19E 60       */ rts
 
-FUNC_F19F:
+; Purpose: Decode A as request slot (high nibble) and bit (low).
+; Inputs: A=packed selector. Nonzero sUnk767A inhibits this path.
+; Outputs: If inhibited, X=gate, N/Z from X, A/Y/C/V preserved.
+; Else X=low nibble, Y=high nibble, A=mask, N/Z from A, C=0,
+; V preserved. Balanced PHA/PLA keeps the selector for the shifts.
+; Side effects: Replace $06F0+Y. No direct APU write. X>=8 reads
+; past the masks into MapCellPalettes. Y>=10 exceeds the ten slots.
+request_packed_audio:
     /* F19F AE 7A 76 */ ldx sUnk767A
     /* F1A2 D0 12    */ bne @end
 
@@ -269,11 +318,12 @@ FUNC_F19F:
     /* F1AD 4A       */ lsr A
     /* F1AE 4A       */ lsr A
     /* F1AF A8       */ tay
-    /* F1B0 BD B7 F1 */ lda DAT_F1B7.w, X
+    /* F1B0 BD B7 F1 */ lda AudioRequestMasks.w, X
     /* F1B3 99 F0 06 */ sta wAudioRequest0, Y
 
 @end:
     /* F1B6 60       */ rts
 
-DAT_F1B7:
+; One-hot masks for bit indices 0..7. The following bytes belong to MapCellPalettes.
+AudioRequestMasks:
     /* F1B7 ...      */ .db $01, $02, $04, $08, $10, $20, $40, $80

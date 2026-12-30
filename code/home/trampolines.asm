@@ -43,8 +43,8 @@ far_call_enemy_action:
     /* C024 4C A6 C9 */ jmp SwapBank
 
 ; Purpose: $03:$8006 -> $99E6. Dispatch turn-one or map-cell events.
-; Inputs: zUnk24, sTurnNumber, sMapNum and event step $053E.
-; Outputs: May advance $053E or zUnk24. A = $06, N/Z clear.
+; Inputs: zGameplayStep, sTurnNumber, sMapNum and event step $053E.
+; Outputs: May advance $053E or zGameplayStep. A = $06, N/Z clear.
 ; Side effects: May stage map event data and audio requests. Returns in PRG $06.
 far_call_map_events:
     /* C027 A9 03    */ lda #:CODE_03_8006
@@ -55,9 +55,9 @@ far_call_map_events:
     /* C02F A9 06    */ lda #$06
     /* C031 4C A6 C9 */ jmp SwapBank
 
-; Purpose: $0D:$8000 -> $A5D4. Run the initial scene loop selected by zUnk25 case zero.
-; Inputs: zUnk23 and zUnk25 control the loop after scene setup.
-; Outputs: Returns on scene change. Clearing zUnk23 selects zUnk25 = 5. A = $06, N/Z clear.
+; Purpose: $0D:$8000 -> $A5D4. Run the initial scene loop selected by zSceneId case zero.
+; Inputs: zSceneDispatchEnabled and zSceneId control the loop after scene setup.
+; Outputs: Returns on scene change. Clearing zSceneDispatchEnabled selects zSceneId = 5. A = $06, N/Z clear.
 ; Side effects: Reinitializes display state and waits for frames. Returns in PRG $06.
 far_call_opening_scene:
     /* C034 A9 0D    */ lda #$0D

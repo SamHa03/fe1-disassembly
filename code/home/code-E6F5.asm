@@ -1,6 +1,12 @@
 
-FUNC_E6F5:
-    /* E6F5 20 3A E7 */ jsr FUNC_E73A
+; Purpose: Queue tile $FE at the screen corner on first window open.
+; Inputs: wTransferCnt, scroll and control shadows. No register/flag inputs.
+; Outputs: X=wTransferCnt=old count+5 (byte wrap, includes terminator),
+; A=1, N=Z=0. Y preserved. C/V from address calculation.
+; Side effects: Append [high, low, 1, $FE, 0] to wTransferScr, enable
+; transfer. Uses zR00/01 and zR04..07. No capacity check or PPU I/O.
+queue_window_corner_tile:
+    /* E6F5 20 3A E7 */ jsr append_window_corner_header
 
     /* E6F8 A9 FE    */ lda #$FE
     /* E6FA 9D 81 07 */ sta wTransferScr, X
@@ -19,12 +25,20 @@ FUNC_E6F5:
 
     /* E70B 60       */ rts
 
-FUNC_E70C:
-    /* E70C 20 3A E7 */ jsr FUNC_E73A
+; Purpose: Restore the corner tile when the last window closes.
+; Inputs: zMapViewRow/Column, scroll/control shadows, wTransferCnt and
+; zBank29 matching the caller bank. No register or flag inputs.
+; Outputs: X=wTransferCnt=old count+5 modulo 256, Y=0, A=zBank29,
+; N/Z from A, C=V=0. zMapCellRowPtr=row, zR02/03=metatile address.
+; Side effects: Map PRG 6, append the top-left tile and zero after the
+; header, enable transfer, then write zBank29 directly to MMC4BANK.
+; Uses zR00..07. No clipping, queue check, PPU write or shadow update.
+queue_window_corner_map_restore:
+    /* E70C 20 3A E7 */ jsr append_window_corner_header
 
-    /* E70F A5 63    */ lda zUnk63
+    /* E70F A5 63    */ lda zMapViewRow
     /* E711 20 A0 D4 */ jsr GetMapRowIn6A
-    /* E714 A4 64    */ ldy zUnk64
+    /* E714 A4 64    */ ldy zMapViewColumn
     /* E716 B1 6A    */ lda (zMapCellRowPtr), Y
 
     /* E718 20 84 D4 */ jsr get_metatile_pointer
@@ -54,7 +68,13 @@ FUNC_E70C:
 
     /* E739 60       */ rts
 
-FUNC_E73A:
+; Purpose: Start a one-tile transfer for the pixel at screen (1,1).
+; Inputs: wTransferCnt, zPPUCTRL and scroll shadows. No register/flag inputs.
+; Outputs: X=count+3 modulo 256, A=1, Y preserved. N/Z from X, C/V
+; from GetScreenTilePPUAddr. zR04/05 holds the destination.
+; Side effects: Set zR00/01 to 1, clobber zR06/07 and write high, low,
+; length to wTransferScr. Caller adds payload and commits the count.
+append_window_corner_header:
     /* E73A A9 01    */ lda #1
     /* E73C 85 00    */ sta zR00 ; y = 1
     /* E73E 85 01    */ sta zR01 ; x = 1

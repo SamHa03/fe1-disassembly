@@ -59,8 +59,8 @@ ENTRY_RESET:
     /* C0B9 84 5A    */ sty zChr5A
     /* C0BB 84 5B    */ sty zChr5B
     /* C0BD 84 5C    */ sty zChr5C
-    /* C0BF 84 25    */ sty zUnk25
-    /* C0C1 84 24    */ sty zUnk24
+    /* C0BF 84 25    */ sty zSceneId
+    /* C0C1 84 24    */ sty zGameplayStep
     /* C0C3 84 22    */ sty zPpuScriptRequest
     /* C0C5 8C 80 07 */ sty wTransferCnt
     /* C0C8 8C 81 07 */ sty wTransferScr
@@ -69,7 +69,7 @@ ENTRY_RESET:
     /* C0CF 84 58    */ sty zUnk58
     /* C0D1 84 97    */ sty zChrAnimPaused
     /* C0D3 C8       */ iny
-    /* C0D4 84 23    */ sty zUnk23
+    /* C0D4 84 23    */ sty zSceneDispatchEnabled
     /* C0D6 8C C4 05 */ sty wUnk05C4
     /* C0D9 A0 FF    */ ldy #$FF
     /* C0DB 8D C6 05 */ sta wUnk05C6
@@ -130,7 +130,7 @@ ENTRY_RESET:
 @lop:
     /* C144 A9 00    */ lda #0
     /* C146 85 D0    */ sta zUnkD0
-    /* C148 20 8F F2 */ jsr FUNC_F28F
+    /* C148 20 8F F2 */ jsr dispatch_frame
 
     /* C14B 20 36 C3 */ jsr tick_countdown_timers
 

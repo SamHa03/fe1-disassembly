@@ -153,6 +153,9 @@
     MapMetatileTiles:
     /* 8000 */ ; four tile IDs per cell ID, top left/right then bottom left/right
 
+    .orga $8400
+    dispatch_gameplay_step:
+
     .bank 8 slot "ROM-LO"
 
     .orga $BA7A
@@ -222,8 +225,9 @@
     .dw $AA2B
 
     .orga $FFC0
-    .dw $B44C
-    .dw $FFF2
+    ; $06:$B754 jumps here with the scene dispatcher enabled.
+    jmp dispatch_frame@prepare_scene_four
+    .db $FF
 
     .orga $FFE0
     .dw $84E4

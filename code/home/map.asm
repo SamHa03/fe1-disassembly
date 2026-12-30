@@ -93,12 +93,12 @@ UnpackMap:
     /* D3C8 C8       */ iny
 
     /* D3C9 B1 68    */ lda (zUnk68), Y
-    /* D3CB 85 63    */ sta zUnk63
+    /* D3CB 85 63    */ sta zMapViewRow
 
     /* D3CD C8       */ iny
 
     /* D3CE B1 68    */ lda (zUnk68), Y
-    /* D3D0 85 64    */ sta zUnk64
+    /* D3D0 85 64    */ sta zMapViewColumn
 
     /* D3D2 C8       */ iny
 
