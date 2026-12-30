@@ -87,9 +87,9 @@ FUNC_F28F:
     /* F308 85 84    */ sta zUnk84
     /* F30A 85 26    */ sta zUnk26
     /* F30C 8D DB 05 */ sta wUnk05DB
-    /* F30F 8D CC 05 */ sta wUnk05CC
-    /* F312 8D CD 05 */ sta wUnk05CD
-    /* F315 8D CE 05 */ sta wUnk05CE
+    /* F30F 8D CC 05 */ sta wWindowState
+    /* F312 8D CD 05 */ sta wWindowTargetDepth
+    /* F315 8D CE 05 */ sta wWindowDepth
     /* F318 85 5D    */ sta zHiChrOverrideOn
     /* F31A 8D ED 76 */ sta sUnk76ED
 

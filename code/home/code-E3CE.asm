@@ -1,11 +1,16 @@
 
-FUNC_E3CE:
-    /* E3CE AD 7A 04 */ lda wUnk047A
+; Purpose: Stage the fixed sprite-zero marker for the bank $05 display.
+; Inputs: wSpriteZeroMarkerEnabled nonzero. No register or flag inputs.
+; Outputs: A=$E0 if staged, otherwise 0. N/Z from A. X/Y/C/V preserved.
+; Side effects: Overwrites shadow OAM bytes 0..3 only when enabled.
+; No cursor advance, DMA, PPU access or hit wait here.
+stage_sprite_zero_marker:
+    /* E3CE AD 7A 04 */ lda wSpriteZeroMarkerEnabled
     /* E3D1 F0 14    */ beq @end
 
     /* E3D3 A9 87    */ lda #$87 ; 135
     /* E3D5 8D 00 02 */ sta wOamBuf
-    /* E3D8 A9 F7    */ lda #$F7 ; does it matter?
+    /* E3D8 A9 F7    */ lda #$F7 ; sprite-zero tile
     /* E3DA 8D 01 02 */ sta wOamBuf+1
     /* E3DD A9 23    */ lda #$23 ; pal 3, behind background
     /* E3DF 8D 02 02 */ sta wOamBuf+2
@@ -15,11 +20,19 @@ FUNC_E3CE:
 @end:
     /* E3E7 60       */ rts
 
-FUNC_E3E8:
+; Purpose: Visit active display slots 2,1,0. Skip slot 1 if $035A != 0.
+; Inputs: Slot arrays, OAM cursor and transfer state. Bank $05 caller.
+; No register or flag inputs. Group <12 selects PRG 1, else PRG 0
+; with group reduced by 12. Restore the group after processing.
+; Outputs: A=5, X=$FF, N=Z=0. Y/C/V path dependent.
+; Side effects: Draw base and extra sprites to OAM shadow then set
+; MMC4CHRLO1, or jump to CODE_E4B7 for a deferred nametable transfer.
+; Clobbers sprite and pointer scratch. Forces PRG 5 on exit, no bank save.
+render_battle_sprite_slots:
     /* E3E8 A2 02    */ ldx #2
 
 @lop:
-    /* E3EA BD A7 03 */ lda wUnk03A7, X
+    /* E3EA BD A7 03 */ lda wSlotRenderEnabled, X
     /* E3ED F0 2E    */ beq @continue
 
     /* E3EF E0 01    */ cpx #1
@@ -29,7 +42,7 @@ FUNC_E3E8:
     /* E3F6 D0 25    */ bne @continue
 
 @LOC_E3F8:
-    /* E3F8 BD AA 03 */ lda wUnk03AA, X
+    /* E3F8 BD AA 03 */ lda wSlotUseTransfer, X
     /* E3FB F0 03    */ beq @LOC_E400
 
     /* E3FD 4C B7 E4 */ jmp CODE_E4B7
@@ -37,20 +50,20 @@ FUNC_E3E8:
 @LOC_E400:
     /* E400 20 26 E4 */ jsr SelectBank_E426
 
-    /* E403 20 7B E4 */ jsr FUNC_E47B
+    /* E403 20 7B E4 */ jsr load_slot_sprite_parameters
 
-    /* E406 BD 98 03 */ lda wUnk0398, X
+    /* E406 BD 98 03 */ lda wSlotSpriteId, X
     /* E409 85 36    */ sta zSpriteNum
 
     /* E40B 20 1D CA */ jsr PutSprite
 
-    /* E40E 20 42 E4 */ jsr FUNC_E442
+    /* E40E 20 42 E4 */ jsr draw_extra_slot_sprites
 
-    /* E411 BD 84 04 */ lda wUnk0484, X
+    /* E411 BD 84 04 */ lda wSlotChrLo1, X
     /* E414 8D 00 B0 */ sta MMC4CHRLO1
 
-    /* E417 AD DC 03 */ lda wUnk03DC
-    /* E41A 9D 87 04 */ sta wUnk0487, X
+    /* E417 AD DC 03 */ lda wSavedSlotGroup
+    /* E41A 9D 87 04 */ sta wSlotSpriteGroup, X
 
 @continue:
     /* E41D CA       */ dex
@@ -62,15 +75,15 @@ FUNC_E3E8:
     /* E425 60       */ rts
 
 SelectBank_E426:
-    /* E426 BD 87 04 */ lda wUnk0487, X
-    /* E429 8D DC 03 */ sta wUnk03DC
+    /* E426 BD 87 04 */ lda wSlotSpriteGroup, X
+    /* E429 8D DC 03 */ sta wSavedSlotGroup
 
     /* E42C C9 0C    */ cmp #$0C
     /* E42E 90 0C    */ bcc @bank_1 ; blo
 
-    /* E430 BD 87 04 */ lda wUnk0487, X
+    /* E430 BD 87 04 */ lda wSlotSpriteGroup, X
     /* E433 E9 0C    */ sbc #$0C
-    /* E435 9D 87 04 */ sta wUnk0487, X
+    /* E435 9D 87 04 */ sta wSlotSpriteGroup, X
 
     /* E438 A9 00    */ lda #0
 
@@ -83,7 +96,13 @@ SelectBank_E426:
     /* E43E 8D 00 A0 */ sta MMC4BANK
     /* E441 60       */ rts
 
-FUNC_E442:
+; Purpose: Draw up to four extra sprite IDs in the selected group.
+; Inputs: X=slot 0/1, group bank mapped, OAM cursor. X=2 returns after
+; CPX (Z=C=1, N=0). Other indices unchecked. No input flags required.
+; Outputs: X preserved. For 0/1, Y=4, zR02=0, N=0, Z=1, A/C/V variable.
+; Side effects: Skip IDs with bit 7 set. Use zR00/01 for the list and
+; $0373/74 for slot/index saves. Updates sprite scratch and shadow OAM.
+draw_extra_slot_sprites:
     /* E442 E0 02    */ cpx #2
     /* E444 F0 30    */ beq @end
 
@@ -93,9 +112,9 @@ FUNC_E442:
     /* E44A 0A       */ asl A
     /* E44B AA       */ tax
 
-    /* E44C BD 77 E4 */ lda DAT_E477.w, X
+    /* E44C BD 77 E4 */ lda ExtraSpriteIdLists.w, X
     /* E44F 85 00    */ sta zR00
-    /* E451 BD 78 E4 */ lda DAT_E477.w+1, X
+    /* E451 BD 78 E4 */ lda ExtraSpriteIdLists.w+1, X
     /* E454 85 01    */ sta zR00+1
 
     /* E456 A0 00    */ ldy #0
@@ -113,7 +132,7 @@ FUNC_E442:
 
     /* E465 8C 74 03 */ sty wUnk0374_2
 
-    /* E468 20 7B E4 */ jsr FUNC_E47B
+    /* E468 20 7B E4 */ jsr load_slot_sprite_parameters
     /* E46B 20 1D CA */ jsr PutSprite
 
     /* E46E AC 74 03 */ ldy wUnk0374_2
@@ -126,12 +145,21 @@ FUNC_E442:
 @end:
     /* E476 60       */ rts
 
-DAT_E477:
-    .dw wUnk03D2
-    .dw wUnk03D6
+; Two little-endian list pointers indexed by 2*slot. Each list has four IDs.
+ExtraSpriteIdLists:
+    .dw wSlot0ExtraSpriteIds
+    .dw wSlot1ExtraSpriteIds
 
-FUNC_E47B:
-    /* E47B BD 87 04 */ lda wUnk0487, X
+; Purpose: Prepare PutSprite group, origin and attribute modifiers.
+; Inputs: X=slot 0..2, bank-local group, position and modifier arrays.
+; Outputs: X preserved, Y=pixel Y minus 1 (byte wrap). A=mirror byte
+; for slot 0, 1 for slot 1 or $03C2 for slot 2. N/Z/C path dependent,
+; V preserved. No flag inputs. Caller supplies the sprite number.
+; Side effects: Sets sprite scratch. Slot 1 XORs mirror with 1. Slots
+; 1/2 clear palette bits before OR with 1/$03C2. Slot 0 retains mask
+; and override. No OAM writes here.
+load_slot_sprite_parameters:
+    /* E47B BD 87 04 */ lda wSlotSpriteGroup, X
     /* E47E 85 3C    */ sta zSpriteGroup
 
     /* E480 BD 9B 03 */ lda wSpritePixelX, X
@@ -141,10 +169,10 @@ FUNC_E47B:
     /* E488 88       */ dey
     /* E489 84 34    */ sty zSpriteY
 
-    /* E48B BD A4 03 */ lda wUnk03A4, X
-    /* E48E 85 38    */ sta zUnk38
+    /* E48B BD A4 03 */ lda wSlotAttrOr, X
+    /* E48E 85 38    */ sta zSpriteAttrOr
 
-    /* E490 BD A1 03 */ lda wUnk03A1, X
+    /* E490 BD A1 03 */ lda wSlotMirror, X
 
     /* E493 E0 01    */ cpx #1
     /* E495 D0 02    */ bne +
@@ -152,16 +180,16 @@ FUNC_E47B:
     /* E497 49 01    */ eor #1
 
 +:
-    /* E499 85 3B    */ sta zUnk3B
+    /* E499 85 3B    */ sta zSpriteMirror
 
     /* E49B E0 02    */ cpx #2
     /* E49D D0 0B    */ bne +
 
     /* E49F A9 03    */ lda #$3
-    /* E4A1 85 3A    */ sta zUnk3A
+    /* E4A1 85 3A    */ sta zSpriteAttrClearMask
 
     /* E4A3 AD C2 03 */ lda wUnk03C2
-    /* E4A6 85 39    */ sta zUnk39
+    /* E4A6 85 39    */ sta zSpriteAttrOverride
 
     /* E4A8 10 0C    */ bpl @end
 
@@ -170,10 +198,10 @@ FUNC_E47B:
     /* E4AC D0 08    */ bne @end
 
     /* E4AE A9 03    */ lda #$3
-    /* E4B0 85 3A    */ sta zUnk3A
+    /* E4B0 85 3A    */ sta zSpriteAttrClearMask
 
     /* E4B2 A9 01    */ lda #$1
-    /* E4B4 85 39    */ sta zUnk39
+    /* E4B4 85 39    */ sta zSpriteAttrOverride
 
 @end:
     /* E4B6 60       */ rts
@@ -188,7 +216,7 @@ CODE_E4B7:
     /* E4BF F0 03    */ beq @LOC_E4C4
 
 @LOC_E4C1:
-    /* E4C1 4C 1D E4 */ jmp FUNC_E3E8@continue
+    /* E4C1 4C 1D E4 */ jmp render_battle_sprite_slots@continue
 
 @LOC_E4C4:
     /* E4C4 20 26 E4 */ jsr SelectBank_E426
@@ -217,7 +245,7 @@ CODE_E4B7:
     /* E4EC B9 FD BF */ lda EVERYBANK_BFFC+1, Y
     /* E4EF 85 0B    */ sta zR0A+1
 
-    /* E4F1 BD 87 04 */ lda wUnk0487, X
+    /* E4F1 BD 87 04 */ lda wSlotSpriteGroup, X
     /* E4F4 0A       */ asl A
     /* E4F5 A8       */ tay
 
@@ -227,7 +255,7 @@ CODE_E4B7:
     /* E4FB B1 0A    */ lda (zR0A), Y
     /* E4FD 85 03    */ sta zR02+1
 
-    /* E4FF BC 98 03 */ ldy wUnk0398, X
+    /* E4FF BC 98 03 */ ldy wSlotSpriteId, X
     /* E502 B1 02    */ lda (zR02), Y
 
     /* E504 0A       */ asl A
@@ -309,17 +337,26 @@ CODE_E4B7:
     /* E557 A9 00    */ lda #0
     /* E559 99 81 07 */ sta wTransferScr, Y
 
-    /* E55C 9D A7 03 */ sta wUnk03A7, X
+    /* E55C 9D A7 03 */ sta wSlotRenderEnabled, X
 
     /* E55F A9 01    */ lda #1
     /* E561 85 21    */ sta zTransferEnable
 
-    /* E563 AD DC 03 */ lda wUnk03DC
-    /* E566 9D 87 04 */ sta wUnk0487, X
+    /* E563 AD DC 03 */ lda wSavedSlotGroup
+    /* E566 9D 87 04 */ sta wSlotSpriteGroup, X
 
-    /* E569 4C 1D E4 */ jmp FUNC_E3E8@continue
+    /* E569 4C 1D E4 */ jmp render_battle_sprite_slots@continue
 
-FUNC_E56C:
+; Purpose: Split a tile stream into base tiles and marks one row above.
+; Inputs: zR00/01=readable stream, zR02/03=base PPU address, zR04=width
+; (1..30). No flag inputs. Stop at $EF or after 128 input bytes.
+; $0F/$1F mark the preceding base column without advancing it.
+; Outputs: A/X/Y saved on stack and restored, N/Z from original A.
+; zR02/03 -= 32 modulo 65536. C/V from high SBC. zR06/07=$03FF, zR05=0.
+; Side effects: Fill two 30-byte rows with $FF, then replace the queue
+; with two records and a zero terminator. Set zTransferEnable. No busy
+; check or clipping. A leading mark writes $04FE (X wraps to $FF).
+queue_marked_tile_rows:
     /* E56C 48       */ pha
     /* E56D 8A       */ txa
     /* E56E 48       */ pha
@@ -330,7 +367,7 @@ FUNC_E56C:
     /* E573 A0 3B    */ ldy #$3B
 
 -:
-    /* E575 99 E1 03 */ sta wUnk03E1, Y
+    /* E575 99 E1 03 */ sta wMarkedTileRows, Y
     /* E578 88       */ dey
     /* E579 10 FA    */ bpl -
 
@@ -351,13 +388,13 @@ FUNC_E56C:
 
 @LOC_E58D:
     /* E58D CA       */ dex
-    /* E58E 9D FF 03 */ sta wUnk03E1+30, X
+    /* E58E 9D FF 03 */ sta wMarkedTileRows+30, X
     /* E591 E8       */ inx
 
     /* E592 10 04    */ bpl @continue
 
 @LOC_E594:
-    /* E594 9D E1 03 */ sta wUnk03E1, X
+    /* E594 9D E1 03 */ sta wMarkedTileRows, X
     /* E597 E8       */ inx
 
 @continue:
@@ -367,27 +404,27 @@ FUNC_E56C:
 @LOC_E59B:
     /* E59B A2 00    */ ldx #0
 
-    /* E59D A9 03    */ lda #>wUnk03E1
+    /* E59D A9 03    */ lda #>wMarkedTileRows
     /* E59F 85 07    */ sta zR06+1
-    /* E5A1 A9 E1    */ lda #<wUnk03E1
+    /* E5A1 A9 E1    */ lda #<wMarkedTileRows
     /* E5A3 85 06    */ sta zR06
 
-    /* E5A5 20 CF E5 */ jsr FUNC_E5CF
+    /* E5A5 20 CF E5 */ jsr append_tile_row_transfer
 
-    /* E5A8 A9 03    */ lda #>(wUnk03E1+30)
+    /* E5A8 A9 03    */ lda #>(wMarkedTileRows+30)
     /* E5AA 85 07    */ sta zR06+1
-    /* E5AC A9 FF    */ lda #<(wUnk03E1+30)
+    /* E5AC A9 FF    */ lda #<(wMarkedTileRows+30)
     /* E5AE 85 06    */ sta zR06
 
     /* E5B0 38       */ sec
     /* E5B1 A5 02    */ lda zR02
-    /* E5B3 E9 20    */ sbc #<$0020
+    /* E5B3 E9 20    */ sbc #<SCREEN_TILE_W
     /* E5B5 85 02    */ sta zR02
     /* E5B7 A5 03    */ lda zR02+1
-    /* E5B9 E9 00    */ sbc #>$0020
+    /* E5B9 E9 00    */ sbc #>SCREEN_TILE_W
     /* E5BB 85 03    */ sta zR02+1
 
-    /* E5BD 20 CF E5 */ jsr FUNC_E5CF
+    /* E5BD 20 CF E5 */ jsr append_tile_row_transfer
 
     /* E5C0 A9 00    */ lda #0
     /* E5C2 9D 81 07 */ sta wTransferScr, X
@@ -403,7 +440,14 @@ FUNC_E56C:
 
     /* E5CE 60       */ rts
 
-FUNC_E5CF:
+; Purpose: Append one literal transfer record, without a terminator.
+; Inputs: X=queue offset, zR02/03=PPU address, zR04=raw width,
+; zR06/07=source. No flag inputs. Called for base and upper rows.
+; Outputs: A=last byte, X advances by 3+width, Y=width (byte wrap).
+; zR05=0, N=0, Z=1, C/V preserved.
+; Side effects: Write high, low, width then payload to wTransferScr.
+; Zero width copies 256 bytes. No masking, bounds check or PPU access.
+append_tile_row_transfer:
     ; put hi ppu addr
     /* E5CF A5 03    */ lda zR02+1
     /* E5D1 9D 81 07 */ sta wTransferScr, X

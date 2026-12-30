@@ -2895,10 +2895,10 @@ FUNC_03_8CCE_case_2:
     /* 8DC5 AD 44 05 */ lda wUnk0544
 
 FUNC_03_8DC8:
-    /* 8DC8 8D F1 77 */ sta sUnk77F1
+    /* 8DC8 8D F1 77 */ sta sTextEntryId
 
     /* 8DCB A9 00    */ lda #0
-    /* 8DCD 8D F0 77 */ sta sUnk77F0
+    /* 8DCD 8D F0 77 */ sta sTextStreamSlot
 
     /* 8DD0 A9 01    */ lda #1
     /* 8DD2 8D F7 77 */ sta sUnk77F7
@@ -3102,10 +3102,10 @@ FUNC_03_8CCE_case_4:
     /* 8ED1 A9 00    */ lda #0
     /* 8ED3 8D 48 05 */ sta wUnk0548
 
-    /* 8ED6 8D F0 77 */ sta sUnk77F0
+    /* 8ED6 8D F0 77 */ sta sTextStreamSlot
 
     /* 8ED9 A9 6C    */ lda #$6C
-    /* 8EDB 8D F1 77 */ sta sUnk77F1
+    /* 8EDB 8D F1 77 */ sta sTextEntryId
 
     /* 8EDE A9 01    */ lda #$01
     /* 8EE0 8D F7 77 */ sta sUnk77F7

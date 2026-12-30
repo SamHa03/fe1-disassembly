@@ -1859,17 +1859,17 @@ PutSprite:
     ; Write OAM+02 : Attributes
 
     /* CA58 B1 3E    */ lda (zUnk3E), Y
-    /* CA5A 05 38    */ ora zUnk38
+    /* CA5A 05 38    */ ora zSpriteAttrOr
     /* CA5C 85 43    */ sta zUnk43
 
-    /* CA5E A5 3A    */ lda zUnk3A
+    /* CA5E A5 3A    */ lda zSpriteAttrClearMask
     /* CA60 49 FF    */ eor #$FF ; not
     /* CA62 25 43    */ and zUnk43
-    /* CA64 05 39    */ ora zUnk39
+    /* CA64 05 39    */ ora zSpriteAttrOverride
 
     /* CA66 84 42    */ sty zUnk42
 
-    /* CA68 A4 3B    */ ldy zUnk3B
+    /* CA68 A4 3B    */ ldy zSpriteMirror
     /* CA6A F0 0C    */ beq @LOC_CA78
 
     /* CA6C A8       */ tay
@@ -1894,7 +1894,7 @@ PutSprite:
 
     /* CA81 48       */ pha
 
-    /* CA82 A5 3B    */ lda zUnk3B
+    /* CA82 A5 3B    */ lda zSpriteMirror
     /* CA84 F0 09    */ beq @LOC_CA8F
 
     /* CA86 68       */ pla
@@ -1921,9 +1921,9 @@ PutSprite:
     /* CA9A 86 37    */ stx zSpriteIt
 
     /* CA9C A9 00    */ lda #0
-    /* CA9E 85 39    */ sta zUnk39
-    /* CAA0 85 3A    */ sta zUnk3A
-    /* CAA2 85 3B    */ sta zUnk3B
+    /* CA9E 85 39    */ sta zSpriteAttrOverride
+    /* CAA0 85 3A    */ sta zSpriteAttrClearMask
+    /* CAA2 85 3B    */ sta zSpriteMirror
 
     /* CAA4 68       */ pla
     /* CAA5 AA       */ tax

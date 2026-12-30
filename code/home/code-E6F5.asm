@@ -147,7 +147,7 @@ PutFarSprite:
     /* E7A2 B1 42    */ lda (zUnk42), Y
     /* E7A4 85 08    */ sta zR08
 
-    /* E7A6 A5 3B    */ lda zUnk3B
+    /* E7A6 A5 3B    */ lda zSpriteMirror
     /* E7A8 F0 10    */ beq @no_hflip
 
     ; flip sprite horizontally
@@ -166,8 +166,8 @@ PutFarSprite:
 
 @no_hflip:
     /* E7BA A5 08    */ lda zR08
-    /* E7BC 05 39    */ ora zUnk39
-    /* E7BE 05 38    */ ora zUnk38
+    /* E7BC 05 39    */ ora zSpriteAttrOverride
+    /* E7BE 05 38    */ ora zSpriteAttrOr
     /* E7C0 9D 02 02 */ sta wOamBuf+2, X
 
     /* E7C3 C8       */ iny
@@ -199,7 +199,7 @@ PutFarSprite:
 
     /* E7E0 48       */ pha
 
-    /* E7E1 A5 3B    */ lda zUnk3B
+    /* E7E1 A5 3B    */ lda zSpriteMirror
     /* E7E3 F0 0A    */ beq @no_x_hflip
 
     /* E7E5 68       */ pla
@@ -247,9 +247,9 @@ PutFarSprite:
 
 @no_restore_bank:
     /* E81C A9 00    */ lda #0
-    /* E81E 85 3B    */ sta zUnk3B
-    /* E820 85 39    */ sta zUnk39
-    /* E822 85 38    */ sta zUnk38
+    /* E81E 85 3B    */ sta zSpriteMirror
+    /* E820 85 39    */ sta zSpriteAttrOverride
+    /* E822 85 38    */ sta zSpriteAttrOr
     /* E824 8D C8 05 */ sta wUnk05C8
 
     /* E827 60       */ rts

@@ -56,10 +56,10 @@
     zSpriteX        db ; 0035 ; some sprite x offset
     zSpriteNum      db ; 0036
     zSpriteIt       db ; 0037
-    zUnk38          db ; 0038 ; has to do with sprite attributes
-    zUnk39          db ; 0039 ; has to do with sprite attributes
-    zUnk3A          db ; 003A ; has to do with sprite attributes... palette? some mask?
-    zUnk3B          db ; 003B ; bool : mirror sprite?
+    zSpriteAttrOr          db ; 0038 OR into sprite attributes before masking.
+    zSpriteAttrOverride          db ; 0039 OR after masking in PutSprite.
+    zSpriteAttrClearMask          db ; 003A Bits cleared by PutSprite before override.
+    zSpriteMirror          db ; 003B Nonzero mirrors X offsets and toggles horizontal flip.
     zSpriteGroup    db ; 003C
     zUnk3D          db ; 003D ; sprite write counter?
     zUnk3E          dw ; 003E
@@ -107,7 +107,7 @@
     zUnk71          db ; 0072
     zUnitPtr72      dw ; 0072 ; bank 8 : unit deployment ptr (lo)
     zUnitLoadDst    dw ; 0074
-    zUnitLoadSrc    dw ; 0076
+    zUnitLoadSrc    dw ; 0076 ; also the bank $0A text stream pointer
     zUnk78          dw ; 0078
     zUnk7A          db ; 007A
     zUnk7B          db ; 007B ; y counter?
@@ -262,13 +262,13 @@
     wUnk038F   = $038F ; 3 bytes
     wUnk0392   = $0392 ; 3 bytes
     wUnk0395   = $0395 ; 3 bytes
-    wUnk0398   = $0398 ; 3 bytes, sprite numbers
+    wSlotSpriteId   = $0398 ; Three base sprite IDs or transfer indices.
     wSpritePixelX = $039B ; three sprite slots, indexed by X
     wSpritePixelY = $039E ; three sprite slots, indexed by X
-    wUnk03A1   = $03A1 ; 3 bytes, sprite mirroring related
-    wUnk03A4   = $03A4 ; 3 bytes, sprite attribute related
-    wUnk03A7   = $03A7 ; 3 bytes
-    wUnk03AA   = $03AA ; 3 bytes
+    wSlotMirror   = $03A1 ; Three mirror bytes. Slot 1 toggles bit 0.
+    wSlotAttrOr   = $03A4 ; Three pre-mask sprite attribute bytes.
+    wSlotRenderEnabled   = $03A7 ; Three nonzero render requests. Transfer path clears on queue.
+    wSlotUseTransfer   = $03AA ; Three flags. Nonzero selects nametable transfer.
     wUnk03AD   = $03AD ; 3 bytes
     wUnk03B0   = $03B0 ; 3 bytes
     wUnk03B3   = $03B3 ; 3 bytes
@@ -279,13 +279,13 @@
     wUnk03C2   = $03C2
     wUnk03C3   = $03C3
 
-    wUnk03D2   = $03D2 ; 4 bytes? sprite numbers
-    wUnk03D6   = $03D6 ; 4 bytes? sprite numbers
-    wUnk03DA   = $03DA
+    wSlot0ExtraSpriteIds   = $03D2 ; Four IDs, bit 7 skips an entry.
+    wSlot1ExtraSpriteIds   = $03D6 ; Four IDs, bit 7 skips an entry.
+    wExtraSpriteWriteIndex   = $03DA ; Two extra ID list cursors.
 
-    wUnk03DC   = $03DC
+    wSavedSlotGroup   = $03DC ; Original group before bank-local adjustment.
 
-    wUnk03E1   = $03E1 ; array, size 3C?
+    wMarkedTileRows   = $03E1 ; Two 30-byte rows, base then upper marks, padded with $FF.
 
     wUnk0425   = $0425
     wUnk0426   = $0426 ; 6 bytes
@@ -298,15 +298,15 @@
     wFightItemEffectFailed    = $0477 ; set on rejected effects $08/$0D
 
     wFightExpHitCount         = $0479 ; slot 0 hits on the damage EXP path, zero if no HP lost
-    wUnk047A   = $047A
+    wSpriteZeroMarkerEnabled   = $047A ; Nonzero stages sprite zero in shadow OAM.
 
     wFightRemoveItem          = $047E ; nonzero requests removal of depleted item in bank $06
 
     wFightStarsphereCount     = $0482 ; Starspheres found in four inventory slots
     wFightForceCrit           = $0483 ; nonzero forces both slot 0 crit flags
-    wUnk0484   = $0484
+    wSlotChrLo1   = $0484 ; Three values for MMC4CHRLO1.
 
-    wUnk0487   = $0487 ; 3 bytes, sprite groups
+    wSlotSpriteGroup   = $0487 ; Three sprite groups, temporarily bank-local.
 
     wFightXaneExpBlocked      = $048A ; set when Xane is not a Commando at the EXP check
 
@@ -350,19 +350,19 @@
     wUnk05C7   = $05C7 ; a bank number
     wUnk05C8   = $05C8 ; a sprite group
 
-    wUnk05CC   = $05CC
-    wUnk05CD   = $05CD
-    wUnk05CE   = $05CE
+    wWindowState   = $05CC ; Pending window operation, zero idle.
+    wWindowTargetDepth   = $05CD ; One-based target window depth.
+    wWindowDepth   = $05CE ; Current window stack depth, normally 0..5.
 
-    wUnk05D3   = $05D3
-    wUnk05D4   = $05D4
+    wWindowRestoreIndex   = $05D3 ; One-based restore request, zero when finished.
+    wWindowRowsProcessed   = $05D4 ; Row progress during window drawing or restoration.
 
     wUnk05DB   = $05DB
 
-    wUnk05DE   = $05DE
+    wWindowOperation   = $05DE ; Bank $0B operation selector, table at $9257.
     wFightRoundCounter        = $05DF ; 0 normal, 1..5 seen on the repeated-round path
 
-    wUnk05E8   = $05E8
+    wWindowLayout   = $05E8 ; Bank $0B layout selector, table at $8006.
 
     wUnk05EA   = $05EA
 

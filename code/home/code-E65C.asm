@@ -1,6 +1,14 @@
 
-FUNC_E65C:
-    /* E65C AD CC 05 */ lda wUnk05CC
+; Purpose: Yield the calling update to a pending window operation.
+; Inputs: wWindowState and a JSR return above the outer return address.
+; No register or flag inputs.
+; Outputs: Idle returns A=0, Z=1, N=0, X/Y/C/V intact.
+; Side effects: Set zChrAnimPaused, discard exactly two return bytes, reload
+; the state and jump to dispatch_window_operation. The outer caller
+; resumes after the far return. A=restored bank, N/Z from A. Treat
+; X/Y/C/V, far-call scratch and window state as clobbered.
+service_window_or_return:
+    /* E65C AD CC 05 */ lda wWindowState
     /* E65F F0 0C    */ beq @end
 
     /* E661 A9 01    */ lda #1
@@ -10,68 +18,100 @@ FUNC_E65C:
     /* E665 68       */ pla
     /* E666 68       */ pla
 
-    /* E667 AD CC 05 */ lda wUnk05CC
-    /* E66A 4C 84 E6 */ jmp FUNC_E684
+    /* E667 AD CC 05 */ lda wWindowState
+    /* E66A 4C 84 E6 */ jmp dispatch_window_operation
 
 @end:
     /* E66D 60       */ rts
 
-FUNC_E66E:
-    /* E66E AD CE 05 */ lda wUnk05CE
+; Purpose: Request removal of the top window if the stack is nonempty.
+; Inputs: wWindowDepth, no register or flag inputs.
+; Outputs: A=0 for empty (no writes), else A=3. N/Z from A.
+; Side effects: Copy nonzero depth to target and restore index, reset
+; row progress and set state 3. X/Y/C/V preserved. No bank switch.
+request_window_close:
+    /* E66E AD CE 05 */ lda wWindowDepth
     /* E671 F0 10    */ beq @end
 
-    /* E673 8D CD 05 */ sta wUnk05CD
-    /* E676 8D D3 05 */ sta wUnk05D3
+    /* E673 8D CD 05 */ sta wWindowTargetDepth
+    /* E676 8D D3 05 */ sta wWindowRestoreIndex
 
     /* E679 A9 00    */ lda #0
-    /* E67B 8D D4 05 */ sta wUnk05D4
+    /* E67B 8D D4 05 */ sta wWindowRowsProcessed
 
     /* E67E A9 03    */ lda #3
-    /* E680 8D CC 05 */ sta wUnk05CC
+    /* E680 8D CC 05 */ sta wWindowState
 
 @end:
     /* E683 60       */ rts
 
-FUNC_E684:
-    /* E684 8D DE 05 */ sta wUnk05DE
+; Purpose: Dispatch A through bank $0B:$9251 (far slot 0).
+; Inputs: A=operation 0..6, Y=one-based window for operation 6.
+; No flag input to dispatch. zBank29 must identify the return bank.
+; Outputs: A=restored bank, N/Z from A. Operation 6 sets $6E/6F to
+; the descriptor. Other outputs and X/Y/C/V depend on the operation.
+; Side effects: Write wWindowOperation and far-call scratch. Tail-call
+; CallFarFunc, switching PRG and restoring via SwapBank. No bounds check.
+dispatch_window_operation:
+    /* E684 8D DE 05 */ sta wWindowOperation
 
     /* E687 A9 00    */ lda #$0
     /* E689 85 44    */ sta zFarFuncNum
     /* E68B A9 0B    */ lda #$B
     /* E68D 4C FA C9 */ jmp CallFarFunc
 
-FUNC_E690:
-    /* E690 8D E8 05 */ sta wUnk05E8
+; Purpose: Dispatch a window layout through bank $0B:$8000 (far slot 1).
+; Inputs: A=layout selector, layout-specific RAM, zBank29=return bank.
+; No flag input to dispatch. The table lookup is unchecked.
+; Outputs: A=restored bank, N/Z from A. Treat X/Y/C/V as clobbered.
+; Side effects: Write wWindowLayout and far-call scratch. Tail-call
+; CallFarFunc. Selected handlers can build window content and dimensions.
+dispatch_window_layout:
+    /* E690 8D E8 05 */ sta wWindowLayout
     /* E693 A9 01    */ lda #$1
     /* E695 85 44    */ sta zFarFuncNum
     /* E697 A9 0B    */ lda #$B
     /* E699 4C FA C9 */ jmp CallFarFunc
 
-FUNC_E69C:
-    /* E69C AD F2 77 */ lda sUnk77F2
+; Purpose: Fetch one byte for the bank $0A text stream reader.
+; Inputs: zUnitLoadSrc ($76/77 shared as stream pointer), unsigned Y,
+; sTextSourceBank (zero keeps current mapping). No input flags.
+; Outputs: A=sTextStreamByte, N/Z from A. X/Y/C/V preserved.
+; Side effects: Optional PRG switch, then force $0A via MMC4BANK.
+; No pointer advance, bank shadow update or command interpretation.
+read_banked_text_byte:
+    /* E69C AD F2 77 */ lda sTextSourceBank
     /* E69F F0 03    */ beq +
 
     /* E6A1 8D 00 A0 */ sta MMC4BANK
 
 +:
     /* E6A4 B1 76    */ lda (zUnitLoadSrc), Y
-    /* E6A6 8D 34 79 */ sta sUnk7934
+    /* E6A6 8D 34 79 */ sta sTextStreamByte
 
     /* E6A9 A9 0A    */ lda #$A
     /* E6AB 8D 00 A0 */ sta MMC4BANK
 
-    /* E6AE AD 34 79 */ lda sUnk7934
+    /* E6AE AD 34 79 */ lda sTextStreamByte
     /* E6B1 60       */ rts
 
-FUNC_E6B2:
-    /* E6B2 AD F2 77 */ lda sUnk77F2
+; Purpose: Resolve a bank-local text table entry for a stream slot.
+; Inputs: sTextSourceBank (0 keeps mapping), sTextBankTable low nibble,
+; sTextEntryId (0..255), sTextStreamSlot (0/1). No flag inputs.
+; Outputs: zR04/05=word[$BFE0+2*table]+2*ID modulo 65536. Store the
+; entry's low/high bytes in sTextPtrLo/Hi[X]. X=slot, Y=1, A=$0A,
+; N=Z=0. C/V from low-byte ADC, independent of high-byte increments.
+; Side effects: No table or slot checks. Force bank $0A via MMC4BANK
+; without updating shadows. Slot >=2 can overwrite neighboring fields.
+resolve_banked_text_pointer:
+    /* E6B2 AD F2 77 */ lda sTextSourceBank
     /* E6B5 F0 06    */ beq +
 
-    /* E6B7 AD F2 77 */ lda sUnk77F2
+    /* E6B7 AD F2 77 */ lda sTextSourceBank
     /* E6BA 8D 00 A0 */ sta MMC4BANK
 
 +:
-    /* E6BD AD F4 77 */ lda sUnk77F4
+    /* E6BD AD F4 77 */ lda sTextBankTable
     /* E6C0 29 0F    */ and #$F
     /* E6C2 0A       */ asl A
     /* E6C3 A8       */ tay
@@ -81,7 +121,7 @@ FUNC_E6B2:
     /* E6C9 B9 E1 BF */ lda EVERYBANK_BFE0+1, Y
     /* E6CC 85 05    */ sta zR04+1
 
-    /* E6CE AD F1 77 */ lda sUnk77F1
+    /* E6CE AD F1 77 */ lda sTextEntryId
     /* E6D1 0A       */ asl A
     /* E6D2 90 02    */ bcc +
 
@@ -99,14 +139,14 @@ FUNC_E6B2:
     /* E6DF A0 00    */ ldy #0
     /* E6E1 B1 04    */ lda (zR04), Y
 
-    /* E6E3 AE F0 77 */ ldx sUnk77F0
+    /* E6E3 AE F0 77 */ ldx sTextStreamSlot
 
-    /* E6E6 9D 12 78 */ sta sUnk7812, X
+    /* E6E6 9D 12 78 */ sta sTextPtrLo, X
 
     /* E6E9 C8       */ iny
 
     /* E6EA B1 04    */ lda (zR04), Y
-    /* E6EC 9D 14 78 */ sta sUnk7814, X
+    /* E6EC 9D 14 78 */ sta sTextPtrHi, X
 
     /* E6EF A9 0A    */ lda #$A
     /* E6F1 8D 00 A0 */ sta MMC4BANK

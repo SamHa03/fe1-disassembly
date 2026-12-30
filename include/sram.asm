@@ -18,13 +18,13 @@
     sUnk7730     = $7730 ; BF bytes
 
     ; ???
-    sUnk77F0     = $77F0
-    sUnk77F1     = $77F1
-    sUnk77F2     = $77F2
-    sUnk77F4     = $77F4
+    sTextStreamSlot     = $77F0 ; Stream pointer slot 0/1.
+    sTextEntryId     = $77F1 ; Unsigned entry in selected text pointer table.
+    sTextSourceBank     = $77F2 ; Source PRG bank, zero keeps current mapping.
+    sTextBankTable     = $77F4 ; Source bank in high nibble, table index in low nibble.
     sUnk77F7     = $77F7
-    sUnk7812     = $7812 ; 2 bytes
-    sUnk7814     = $7814 ; 2 bytes
-    sUnk7934     = $7934
+    sTextPtrLo     = $7812 ; Two stream pointer low bytes.
+    sTextPtrHi     = $7814 ; Two stream pointer high bytes.
+    sTextStreamByte     = $7934 ; Last byte fetched by read_banked_text_byte.
 
     sMapData2    = $7AF0

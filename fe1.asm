@@ -166,8 +166,18 @@
 
     .bank 11 slot "ROM-LO"
 
+    ; Bank $0B entry points and text tables remain in BASE_BANK.
+    .orga $8000
+    window_layout_dispatch:
+    .orga $9251
+    window_operation_dispatch:
+    .orga $9D85
+    Bank0BTextPointers0:
+    .orga $A766
+    Bank0BTextPointers1:
+
     .orga EVERYBANK_FARFUNCS
-    /* BFA0 */ .dw $9251, $8000, format_u8_decimal_tiles, $B039
+    /* BFA0 */ .dw window_operation_dispatch, window_layout_dispatch, format_u8_decimal_tiles, $B039
     /* BFA8 */ .dw $9858, $995F, $9F16, $9D25
     /* BFB0 */ .dw $A291, $A3B0, $B369, $A01C
     /* BFB8 */ .dw $9D52
@@ -175,8 +185,8 @@
     .orga EVERYBANK_BFC0 ; far ppu transfer scr array
     /* BFC0 */ .dw $9EF0
 
-    .orga EVERYBANK_BFE0 ; far ?
-    /* BFE0 */ .dw $9D85, $A766
+    .orga EVERYBANK_BFE0 ; text pointer tables selected by sTextBankTable
+    /* BFE0 */ .dw Bank0BTextPointers0, Bank0BTextPointers1
 
     .bank 15 slot "ROM-HI"
 

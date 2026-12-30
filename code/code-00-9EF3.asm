@@ -74,23 +74,23 @@ FUNC_00_9EF3:
     /* 9F59 0A       */ asl A
     /* 9F5A AA       */ tax
 
-    /* 9F5B BD 77 E4 */ lda DAT_E477.w, X
+    /* 9F5B BD 77 E4 */ lda ExtraSpriteIdLists.w, X
     /* 9F5E 85 0A    */ sta zR0A
-    /* 9F60 BD 78 E4 */ lda DAT_E477.w+1, X
+    /* 9F60 BD 78 E4 */ lda ExtraSpriteIdLists.w+1, X
     /* 9F63 85 0B    */ sta zR0A+1
 
     /* 9F65 AE 73 03 */ ldx wUnk0373
     /* 9F68 68       */ pla
 
-    /* 9F69 BC DA 03 */ ldy wUnk03DA, X
+    /* 9F69 BC DA 03 */ ldy wExtraSpriteWriteIndex, X
     /* 9F6C 91 0A    */ sta (zR0A), Y
-    /* 9F6E FE DA 03 */ inc wUnk03DA, X
+    /* 9F6E FE DA 03 */ inc wExtraSpriteWriteIndex, X
     /* 9F71 FE 95 03 */ inc wUnk0395, X
 
     /* 9F74 4C 14 9F */ jmp @LOC_9F14
 
 @LOC_9F77:
-    /* 9F77 9D 98 03 */ sta wUnk0398, X
+    /* 9F77 9D 98 03 */ sta wSlotSpriteId, X
     /* 9F7A FE 95 03 */ inc wUnk0395, X
 
 @continue:
@@ -115,9 +115,9 @@ FUNC_00_9F92:
     /* 9F93 0A       */ asl A
     /* 9F94 A8       */ tay
 
-    /* 9F95 B9 77 E4 */ lda DAT_E477.w, Y
+    /* 9F95 B9 77 E4 */ lda ExtraSpriteIdLists.w, Y
     /* 9F98 85 0A    */ sta zR0A
-    /* 9F9A B9 78 E4 */ lda DAT_E477.w+1, Y
+    /* 9F9A B9 78 E4 */ lda ExtraSpriteIdLists.w+1, Y
     /* 9F9D 85 0B    */ sta zR0A+1
 
     /* 9F9F A9 FF    */ lda #$FF
@@ -129,7 +129,7 @@ FUNC_00_9F92:
     /* 9FA6 10 FB    */ bpl @lop
 
     /* 9FA8 A9 00    */ lda #0
-    /* 9FAA 9D DA 03 */ sta wUnk03DA, X
+    /* 9FAA 9D DA 03 */ sta wExtraSpriteWriteIndex, X
     /* 9FAD 60       */ rts
 
 DATA_00_9FAE:
