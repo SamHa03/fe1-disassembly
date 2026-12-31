@@ -127,6 +127,7 @@
     zChrAnimPaused   = $0097 ; nonzero freezes the high CHR animation
     zChrAnimTimer    = $0098 ; remaining unpaused NMIs before the next step
     zChrAnimFrame    = $0099 ; index into the four bank and duration entries
+    zMapPointSprite  = $009A ; Sprite selector read at $06:$AA19 when $8C != 0.
 
     zUnk9B       = $009B ; some map row ptr
     zUnitPtrRed  = $009D ; some unit ptr

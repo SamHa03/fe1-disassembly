@@ -19,7 +19,7 @@ GameplayStepHandlers:
     /* 840B 0B 85    */ .dw unpack_map_and_advance ; $03
     /* 840D 11 85    */ .dw load_enemy_units_and_advance ; $04
     /* 840F 27 85    */ .dw dispatch_map_pan ; $05
-    /* 8411 BD 85    */ .dw LOC_06_85BD ; $06
+    /* 8411 BD 85    */ .dw dispatch_step_06_phase ; $06
     /* 8413 90 88    */ .dw LOC_06_8890 ; $07
     /* 8415 23 89    */ .dw LOC_06_8923 ; $08
     /* 8417 34 89    */ .dw LOC_06_8934 ; $09
@@ -332,11 +332,236 @@ dispatch_map_pan:
 @PanDirections:
     /* 85B9 01 04 02 08 */ .db $01, $04, $02, $08
 
+; Purpose: Primary gameplay step $06. Prepare sprites and dispatch $84.
+; Inputs: PRG $06 mapped, inherited $C14A, zUnk84=$00..$13,
+; zUnk8B countdown and $8C phase (0/1). No register or flag inputs.
+; Outputs: At target A=PC high byte, X unchanged. Y=0 unless $8B
+; reached zero, then Y=old $8C. N/Z from Y, C=$84 bit 7, V unchanged.
+; Side effects: Hide all OAM shadow sprites and reset zSpriteIt.
+; $89EF decrements $8B, reloading from $8A01,Y and toggling $8C
+; on zero. Both calls return normally. No window yield or bank write.
+; Switch uses $0C..0F, pops $85CB and jumps. Handler inherits the
+; frame return (ordinary RTS to $C14B), with no local continuation.
+dispatch_step_06_phase:
+    /* 85BD 20 88 C2    */ jsr ClearOamBuf
+    /* 85C0 20 EF 89    */ jsr LOC_06_89EF
+    /* 85C3 A9 00       */ lda #0
+    /* 85C5 85 37       */ sta zSpriteIt
+    /* 85C7 A5 84       */ lda zUnk84
+    /* 85C9 20 4C C3    */ jsr Switch
+
+; Unchecked LE words in PRG $06. $84 is shared with other steps.
+GameplayStep06Phases:
+    /* 85CC 92 8A       */ .dw LOC_06_8A92 ; $00
+    /* 85CE 27 86       */ .dw prepare_unit_roster ; $01
+    /* 85D0 F4 85       */ .dw dispatch_roster_text ; $02
+    /* 85D2 7B 86       */ .dw update_roster_map_point ; $03
+    /* 85D4 A8 86       */ .dw open_roster_layout_18 ; $04
+    /* 85D6 BB 86       */ .dw wait_and_open_layout_16 ; $05
+    /* 85D8 C5 86       */ .dw wait_and_open_layout_17 ; $06
+    /* 85DA CF 86       */ .dw wait_and_draw_roster ; $07
+    /* 85DC D5 86       */ .dw LOC_06_86D5 ; $08
+    /* 85DE E1 87       */ .dw LOC_06_87E1 ; $09
+    /* 85E0 10 88       */ .dw LOC_06_8810 ; $0A
+    /* 85E2 66 AF       */ .dw LOC_06_AF66 ; $0B
+    /* 85E4 24 88       */ .dw LOC_06_8824 ; $0C
+    /* 85E6 29 88       */ .dw LOC_06_8829 ; $0D
+    /* 85E8 39 88       */ .dw LOC_06_8839 ; $0E
+    /* 85EA 46 88       */ .dw LOC_06_8846 ; $0F
+    /* 85EC F6 AE       */ .dw LOC_06_AEF6 ; $10
+    /* 85EE 1E AF       */ .dw LOC_06_AF1E ; $11
+    /* 85F0 6F 88       */ .dw LOC_06_886F ; $12
+    /* 85F2 87 88       */ .dw LOC_06_8887 ; $13
+
+; Purpose: Step 6 phase 2. Dispatch the layout / text sequence.
+; Inputs: PRG and zBank29=6, wUnk05DB=0..2. No flag inputs. Window
+; service may need Y=depth for op 6. Neither Switch sets up depth.
+; Outputs: $05DB advances twice. $A122 waits for $7803 to copy
+; zUnk26 to $84 and clear both $26 and $05DB.
+; Side effects: Switch pops $85F9, uses $0C..0F, keeps X/Y/V,
+; C=selector bit 7, N/Z from Y, A=target high. Tails inherit $C14A.
+; Window calls use $44..46 and bank $0B. Treat A/X/Y/flags as volatile.
+dispatch_roster_text:
+    /* 85F4 AD DB 05    */ lda wUnk05DB
+    /* 85F7 20 4C C3    */ jsr Switch
+
+RosterTextHandlers:
+    /* 85FA 00 86       */ .dw @open
+    /* 85FC 08 86       */ .dw @prepare
+    /* 85FE 22 A1       */ .dw LOC_06_A122
+
+@open:
+    /* 8600 EE DB 05    */ inc wUnk05DB
+    /* 8603 A9 25       */ lda #$25
+    /* 8605 4C 90 E6    */ jmp dispatch_window_layout
+
+@prepare:
+; Active window discards $860A and yields without advancing.
+    /* 8608 20 5C E6    */ jsr service_window_or_return
+    /* 860B A9 00       */ lda #0
+    /* 860D 8D F0 77    */ sta sTextStreamSlot
+    /* 8610 A9 B1       */ lda #$B1
+    /* 8612 8D F4 77    */ sta sTextBankTable
+    /* 8615 A9 01       */ lda #1
+    /* 8617 8D F7 77    */ sta sUnk77F7
+    /* 861A A9 04       */ lda #4
+    /* 861C 85 26       */ sta zUnk26
+    /* 861E A9 52       */ lda #$52
+    /* 8620 8D F1 77    */ sta sTextEntryId
+    /* 8623 EE DB 05    */ inc wUnk05DB
+    /* 8626 60          */ rts
+
+; Purpose: Step 6 phase 1. Compare the roster with the map limit.
+; Inputs: PRG and zBank29=6, sMapNum, nonempty phase 0 roster,
+; player units. No register or flag inputs. Slot 0 returns X=0.
+; Outputs: Mark the first unit. If count > limit, leave limit-1
+; slots in $05EA and enter phase 2. Otherwise mark by PID in reverse
+; order and stage the palette via $87B9 (8 -> 9).
+; Side effects: $00..05, $44..46, $72/73, unit +$12, roster status,
+; and on the all-fit path $05F4 and script buffer. A/X/Y/flags vary.
+; Bank 8 slot 0 returns through $CA19 to $8630. RTS or tail to frame.
+prepare_unit_roster:
+    /* 8627 A9 00       */ lda #0
+    /* 8629 85 44       */ sta zFarFuncNum
+    /* 862B A9 08       */ lda #8
+    /* 862D 20 FA C9    */ jsr CallFarFunc ; $08:$BFA0 -> FN0_BA7A
+    /* 8630 AD EA 05    */ lda wUnk05EA
+    /* 8633 8D 6D 77    */ sta sRosterLimit
+    /* 8636 CD 6C 77    */ cmp sRosterCount
+    /* 8639 90 03       */ bcc @limit
+    /* 863B AD 6C 77    */ lda sRosterCount
+@limit:
+    /* 863E 8D EA 05    */ sta wUnk05EA
+    /* 8641 20 11 F1    */ jsr GetPlayerUnitsInR00
+    /* 8644 A0 12       */ ldy #Unit.unk_12
+    /* 8646 A9 01       */ lda #1
+    /* 8648 91 00       */ sta (zR00), Y
+    /* 864A 9D 70 77    */ sta sRosterStatus, X
+    /* 864D AD 6C 77    */ lda sRosterCount
+    /* 8650 CD 6D 77    */ cmp sRosterLimit
+    /* 8653 90 08       */ bcc @mark
+    /* 8655 F0 06       */ beq @mark
+    /* 8657 CE EA 05    */ dec wUnk05EA
+    /* 865A E6 84       */ inc zUnk84
+    /* 865C 60          */ rts
+
+@mark:
+    /* 865D 20 11 F1    */ jsr GetPlayerUnitsInR00
+    /* 8660 AE EA 05    */ ldx wUnk05EA
+    /* 8663 BD 30 77    */ lda sUnk7730, X ; X=count..1, PIDs start at $7731
+    /* 8666 20 9E F0    */ jsr FindUnitByPid ; No carry check before the write
+    /* 8669 A0 12       */ ldy #Unit.unk_12
+    /* 866B A9 01       */ lda #1
+    /* 866D 91 00       */ sta (zR00), Y
+    /* 866F CE EA 05    */ dec wUnk05EA
+    /* 8672 D0 E9       */ bne @mark
+    /* 8674 A9 08       */ lda #8
+    /* 8676 85 84       */ sta zUnk84
+    /* 8678 4C B9 87    */ jmp LOC_06_87B9
+
+; Purpose: Step 6 phase 3. Draw and move the point, test new A.
+; Inputs: PRG and zBank29=6, point $8E/$8F, view, $8C, $87/$88,
+; sprite group $05C8, repeat and new input. No register or flag inputs.
+; Outputs: Hold without A. Empty point -> 4. Unit -> $0D, script 1.
+; Side effects: CHR animation and sprite state, scroll and map buffers.
+; When $8C != 0, $A9BC tails to PutFarSprite using PRG 8, then
+; restores PRG 6. Movement and unit hits can write wAudioRequest1.
+; $A311 checks both sides, copies a hit to sUnitBuf and sets $0504.
+; A/X/Y/flags and scratch volatile. RTS to frame. If $88 != 0,
+; $AA6B pops $868F and skips the input test even on the last tick.
+update_roster_map_point:
+    /* 867B A9 00       */ lda #0
+    /* 867D 85 97       */ sta zChrAnimPaused
+    /* 867F A9 03       */ lda #3
+    /* 8681 85 39       */ sta zSpriteAttrOverride
+    /* 8683 A9 00       */ lda #0
+    /* 8685 85 9A       */ sta zMapPointSprite
+    /* 8687 20 BC A9    */ jsr LOC_06_A9BC
+    /* 868A 20 33 A9    */ jsr LOC_06_A933
+    /* 868D 20 6B AA    */ jsr LOC_06_AA6B
+    /* 8690 A5 14       */ lda zInputNew
+    /* 8692 29 80       */ and #$80
+    /* 8694 F0 11       */ beq @done
+    /* 8696 20 11 A3    */ jsr LOC_06_A311
+    /* 8699 B0 0A       */ bcs @advance
+    /* 869B A9 01       */ lda #1
+    /* 869D 85 22       */ sta zPpuScriptRequest
+    /* 869F A9 0D       */ lda #$0D
+    /* 86A1 85 84       */ sta zUnk84
+    /* 86A3 D0 02       */ bne @done
+@advance:
+    /* 86A5 E6 84       */ inc zUnk84
+@done:
+    /* 86A7 60          */ rts
+
+; Purpose: Step 6 phase 4. Request script 8 and open layout $18.
+; Inputs: PRG and zBank29=6, zChrBankOrMask. No register/flag inputs.
+; Outputs: Phase 5. $59=$18, $5A=$18 OR mask (A reused).
+; Side effects: MMC4 $B000/$C000, window state and $44..46.
+; Tail through bank $0B slot 1, RTS via $CA19 to frame. A/X/Y/flags vary.
+open_roster_layout_18:
+    /* 86A8 E6 84       */ inc zUnk84
+    /* 86AA A9 08       */ lda #8
+    /* 86AC 85 22       */ sta zPpuScriptRequest
+    /* 86AE A9 18       */ lda #$18
+    /* 86B0 20 AE C9    */ jsr SwapLoChrBankA
+    /* 86B3 20 B6 C9    */ jsr SwapLoChrBankB
+    /* 86B6 A9 18       */ lda #$18
+    /* 86B8 4C 90 E6    */ jmp dispatch_window_layout
+
+; Purpose: Step 6 phase 5. Wait for idle, then open layout $16.
+; Inputs: PRG and zBank29=6, window state. Op 6 needs Y=depth.
+; Outputs: Active holds phase. Idle increments to 6.
+; Side effects: Active drops $86BD. Both paths tail via bank $0B
+; to frame. Window state, $97, $44..46 and A/X/Y/flags may change.
+wait_and_open_layout_16:
+    /* 86BB 20 5C E6    */ jsr service_window_or_return
+    /* 86BE E6 84       */ inc zUnk84
+    /* 86C0 A9 16       */ lda #$16
+    /* 86C2 4C 90 E6    */ jmp dispatch_window_layout
+
+; Purpose: Step 6 phase 6. Wait for idle, then open layout $17.
+; Inputs: PRG and zBank29=6, window state. Op 6 needs Y=depth.
+; Outputs: Active holds phase. Idle increments to 7.
+; Side effects: Active drops $86C7. Both paths tail via bank $0B
+; to frame. Window state, $97, $44..46 and A/X/Y/flags may change.
+wait_and_open_layout_17:
+    /* 86C5 20 5C E6    */ jsr service_window_or_return
+    /* 86C8 E6 84       */ inc zUnk84
+    /* 86CA A9 17       */ lda #$17
+    /* 86CC 4C 90 E6    */ jmp dispatch_window_layout
+
+; Purpose: Step 6 phase 7. Wait for idle, then enter shared roster code.
+; Inputs: PRG and zBank29=6, window state. Op 6 needs Y=depth.
+; Outputs: Active holds phase. Idle tail increments to 8 at $8AEB
+; after $8AEE returns.
+; Side effects: Active drops $86D1 and tails via bank $0B to frame.
+; Window and sprite work, $97, $44..46 and A/X/Y/flags may change.
+wait_and_draw_roster:
+    /* 86CF 20 5C E6    */ jsr service_window_or_return
+    /* 86D2 4C E8 8A    */ jmp LOC_06_8AE8
+
 ; Address-only anchors in PRG $06. Their bytes remain in BASE_BANK.
-    .orga $85BD
-LOC_06_85BD:
+    .orga $86D5
+LOC_06_86D5:
     .orga $87B9
 LOC_06_87B9:
+    .orga $87E1
+LOC_06_87E1:
+    .orga $8810
+LOC_06_8810:
+    .orga $8824
+LOC_06_8824:
+    .orga $8829
+LOC_06_8829:
+    .orga $8839
+LOC_06_8839:
+    .orga $8846
+LOC_06_8846:
+    .orga $886F
+LOC_06_886F:
+    .orga $8887
+LOC_06_8887:
     .orga $8890
 LOC_06_8890:
     .orga $8923
@@ -349,12 +574,32 @@ LOC_06_894C:
 LOC_06_894F:
     .orga $8957
 LOC_06_8957:
+    .orga $89EF
+LOC_06_89EF:
+    .orga $8A92
+LOC_06_8A92:
+    .orga $8AE8
+LOC_06_8AE8:
+    .orga $A122
+LOC_06_A122:
+    .orga $A311
+LOC_06_A311:
     .orga $A78B
 LOC_06_A78B:
+    .orga $A933
+LOC_06_A933:
+    .orga $A9BC
+LOC_06_A9BC:
     .orga $AA61
 LOC_06_AA61:
     .orga $AA6B
 LOC_06_AA6B:
+    .orga $AEF6
+LOC_06_AEF6:
+    .orga $AF1E
+LOC_06_AF1E:
+    .orga $AF66
+LOC_06_AF66:
     .orga $B58C
 LOC_06_B58C:
     .orga $B5AC

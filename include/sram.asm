@@ -20,6 +20,11 @@
     ; ???
     sUnk7730     = $7730 ; BF bytes
 
+    ; Step 6 roster aliases within shared $7730 storage (PRG $06:$8A92).
+    sRosterCount  = $776C ; Number of PIDs copied to $7731 onward.
+    sRosterLimit  = $776D ; Phase 1 map limit. Reused as row index at $8B20.
+    sRosterStatus = $7770 ; Unit +$12 bytes in roster order.
+
     ; ???
     sTextStreamSlot     = $77F0 ; Stream pointer slot 0/1.
     sTextEntryId     = $77F1 ; Unsigned entry in selected text pointer table.
