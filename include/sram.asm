@@ -21,8 +21,10 @@
     sUnk7730     = $7730 ; BF bytes
 
     ; Step 6 roster aliases within shared $7730 storage (PRG $06:$8A92).
+    sRosterPids   = $7731 ; Compacted PID list indexed by page start plus row.
     sRosterCount  = $776C ; Number of PIDs copied to $7731 onward.
     sRosterLimit  = $776D ; Phase 1 map limit. Reused as row index at $8B20.
+    sRosterCursorRow = $776F ; Visible row 0..7, separate from page start $7730.
     sRosterStatus = $7770 ; Unit +$12 bytes in roster order.
 
     ; ???

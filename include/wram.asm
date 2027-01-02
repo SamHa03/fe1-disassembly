@@ -369,6 +369,8 @@
     wWindowOperation   = $05DE ; Bank $0B operation selector, table at $9257.
     wFightRoundCounter        = $05DF ; 0 normal, 1..5 seen on the repeated-round path
 
+    wWindowItemCheckPending = $05E2 ; Nonzero gates item scan at $0B:$871C.
+    wUnitInfoIndex = $05E4 ; PID-derived index at $0A:$8744, $FF skips drawing.
     wWindowLayout   = $05E8 ; Bank $0B layout selector, table at $8006.
 
     wUnk05EA   = $05EA

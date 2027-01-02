@@ -305,7 +305,7 @@ dispatch_map_pan:
     /* 8596 85 24       */ sta zGameplayStep
     /* 8598 A9 08       */ lda #$08
     /* 859A 85 84       */ sta zUnk84
-    /* 859C 4C B9 87    */ jmp LOC_06_87B9
+    /* 859C 4C B9 87    */ jmp stage_palette_and_advance_phase
 
 @set_target:
     /* 859F A5 64       */ lda zMapViewColumn
@@ -360,18 +360,18 @@ GameplayStep06Phases:
     /* 85D6 BB 86       */ .dw wait_and_open_layout_16 ; $05
     /* 85D8 C5 86       */ .dw wait_and_open_layout_17 ; $06
     /* 85DA CF 86       */ .dw wait_and_draw_roster ; $07
-    /* 85DC D5 86       */ .dw LOC_06_86D5 ; $08
-    /* 85DE E1 87       */ .dw LOC_06_87E1 ; $09
-    /* 85E0 10 88       */ .dw LOC_06_8810 ; $0A
+    /* 85DC D5 86       */ .dw update_roster_selection ; $08
+    /* 85DE E1 87       */ .dw finish_roster_fade ; $09
+    /* 85E0 10 88       */ .dw wait_for_roster_detail_input ; $0A
     /* 85E2 66 AF       */ .dw LOC_06_AF66 ; $0B
-    /* 85E4 24 88       */ .dw LOC_06_8824 ; $0C
-    /* 85E6 29 88       */ .dw LOC_06_8829 ; $0D
-    /* 85E8 39 88       */ .dw LOC_06_8839 ; $0E
-    /* 85EA 46 88       */ .dw LOC_06_8846 ; $0F
+    /* 85E4 24 88       */ .dw resume_roster_map_point ; $0C
+    /* 85E6 29 88       */ .dw open_unit_layout_and_show_cell ; $0D
+    /* 85E8 39 88       */ .dw wait_and_open_layout_0a ; $0E
+    /* 85EA 46 88       */ .dw handle_unit_window_input ; $0F
     /* 85EC F6 AE       */ .dw LOC_06_AEF6 ; $10
     /* 85EE 1E AF       */ .dw LOC_06_AF1E ; $11
-    /* 85F0 6F 88       */ .dw LOC_06_886F ; $12
-    /* 85F2 87 88       */ .dw LOC_06_8887 ; $13
+    /* 85F0 6F 88       */ .dw wait_for_unit_info_input ; $12
+    /* 85F2 87 88       */ .dw restore_unit_cell_and_resume ; $13
 
 ; Purpose: Step 6 phase 2. Dispatch the layout / text sequence.
 ; Inputs: PRG and zBank29=6, wUnk05DB=0..2. No flag inputs. Window
@@ -457,7 +457,7 @@ prepare_unit_roster:
     /* 8672 D0 E9       */ bne @mark
     /* 8674 A9 08       */ lda #8
     /* 8676 85 84       */ sta zUnk84
-    /* 8678 4C B9 87    */ jmp LOC_06_87B9
+    /* 8678 4C B9 87    */ jmp stage_palette_and_advance_phase
 
 ; Purpose: Step 6 phase 3. Draw and move the point, test new A.
 ; Inputs: PRG and zBank29=6, point $8E/$8F, view, $8C, $87/$88,
@@ -541,27 +541,359 @@ wait_and_draw_roster:
     /* 86CF 20 5C E6    */ jsr service_window_or_return
     /* 86D2 4C E8 8A    */ jmp LOC_06_8AE8
 
+; Purpose: Step 6 phase 8. Draw roster sprites and process repeat input.
+; Inputs: PRG and zBank29=6, inherited $C14A, zInputRepeat, nonempty
+; roster, $7730 page start, cursor row 0..7 and $05EA slots remaining.
+; No register or flag inputs. Index must be below sRosterCount.
+; Outputs: Start with no slots -> 9. B -> $0B with continuation $0C.
+; Select/left/right mask -> $0A. Toggle or page change -> 7.
+; Otherwise retain 8. A/X/Y/flags volatile. RTS or tail to frame.
+; Side effects: Unit +$12 and status mirror, sUnitBuf, sprite state,
+; audio requests, $0310 rectangle and transfer queue. Uses $00..09,
+; division scratch, $7B and temporary PRG 8 for sprites. Layout $0B
+; uses bank $0B. No local window-service or scroll unwind.
+update_roster_selection:
+    /* 86D5 20 E9 8C    */ jsr LOC_06_8CE9
+    /* 86D8 AD EA 05    */ lda wUnk05EA
+    /* 86DB D0 09       */ bne @buttons
+    /* 86DD A5 18       */ lda zInputRepeat
+    /* 86DF C9 10       */ cmp #$10
+    /* 86E1 D0 03       */ bne @buttons
+    /* 86E3 4C B9 87    */ jmp stage_palette_and_advance_phase
+
+@buttons:
+    /* 86E6 A5 18       */ lda zInputRepeat
+    /* 86E8 C9 80       */ cmp #$80
+    /* 86EA F0 58       */ beq @toggle
+    /* 86EC C9 08       */ cmp #$08
+    /* 86EE F0 4E       */ beq @up
+    /* 86F0 C9 04       */ cmp #$04
+    /* 86F2 F0 44       */ beq @down
+    /* 86F4 C9 40       */ cmp #$40
+    /* 86F6 F0 07       */ beq @back
+    ; After the exact matches, combinations with any masked bit qualify.
+    /* 86F8 29 23       */ and #$23
+    /* 86FA D0 0F       */ bne @details
+    /* 86FC 4C 84 87    */ jmp @draw_remaining
+
+@back:
+    /* 86FF 20 99 F1    */ jsr request_audio_slot_1_bit_1
+    /* 8702 A9 0C       */ lda #$0C
+    /* 8704 85 26       */ sta zUnk26
+    /* 8706 A9 0B       */ lda #$0B
+    /* 8708 85 84       */ sta zUnk84
+    /* 870A 60          */ rts
+
+@details:
+    /* 870B A9 0A       */ lda #$0A
+    /* 870D 85 84       */ sta zUnk84
+
+; Alternate entry: $8BB7 jumps here with phase 6 already set.
+; Both paths inherit the frame return. No live register, flag or
+; pointer needed. Copy the selected record and tail to layout $0B.
+; FindUnitByPid carry is ignored here and on the toggle path.
+@open_unit_layout:
+    /* 870F AD 30 77    */ lda sUnk7730
+    /* 8712 18          */ clc
+    /* 8713 6D 6F 77    */ adc sRosterCursorRow
+    /* 8716 A8          */ tay
+    /* 8717 20 11 F1    */ jsr GetPlayerUnitsInR00
+    /* 871A B9 31 77    */ lda sRosterPids, Y
+    /* 871D 20 9E F0    */ jsr FindUnitByPid
+    /* 8720 A9 F4       */ lda #<sUnitBuf
+    /* 8722 85 02       */ sta zR02
+    /* 8724 A9 76       */ lda #>sUnitBuf
+    /* 8726 85 03       */ sta zR03
+    /* 8728 A9 1B       */ lda #<_sizeof_Unit
+    /* 872A 85 04       */ sta zR04
+    /* 872C A9 00       */ lda #>_sizeof_Unit
+    /* 872E 85 05       */ sta zR05
+    /* 8730 20 09 C2    */ jsr MemCopy
+    /* 8733 A9 0B       */ lda #$0B
+    /* 8735 4C 90 E6    */ jmp dispatch_window_layout
+
+@down:
+    /* 8738 20 BA 8B    */ jsr LOC_06_8BBA
+    /* 873B 4C 23 8D    */ jmp LOC_06_8D23
+
+@up:
+    /* 873E 20 C3 8B    */ jsr LOC_06_8BC3
+    /* 8741 4C 23 8D    */ jmp LOC_06_8D23
+
+@toggle:
+    /* 8744 AD 30 77    */ lda sUnk7730
+    /* 8747 18          */ clc
+    /* 8748 6D 6F 77    */ adc sRosterCursorRow
+    /* 874B A8          */ tay
+    /* 874C 20 11 F1    */ jsr GetPlayerUnitsInR00
+    /* 874F B9 31 77    */ lda sRosterPids, Y
+    /* 8752 C9 01       */ cmp #$01
+    ; PID 1 bypasses both the toggle and the count display.
+    /* 8754 F0 59       */ beq @cursor
+    /* 8756 20 9E F0    */ jsr FindUnitByPid
+    /* 8759 AD 30 77    */ lda sUnk7730
+    /* 875C 18          */ clc
+    /* 875D 6D 6F 77    */ adc sRosterCursorRow
+    /* 8760 AA          */ tax
+    /* 8761 A0 12       */ ldy #Unit.unk_12
+    /* 8763 B1 00       */ lda (zR00), Y
+    ; Flip bit 0, then test the entire byte for zero.
+    /* 8765 49 01       */ eor #$01
+    /* 8767 91 00       */ sta (zR00), Y
+    /* 8769 9D 70 77    */ sta sRosterStatus, X
+    /* 876C F0 11       */ beq @release
+    /* 876E AD EA 05    */ lda wUnk05EA
+    /* 8771 D0 07       */ bne @consume
+    ; No slots. A is zero, so clear both copies.
+    /* 8773 91 00       */ sta (zR00), Y
+    /* 8775 9D 70 77    */ sta sRosterStatus, X
+    /* 8778 F0 08       */ beq @refresh
+
+@consume:
+    /* 877A CE EA 05    */ dec wUnk05EA
+    ; If the decremented count has bit 7 set, undo the decrement.
+    /* 877D 10 03       */ bpl @refresh
+
+@release:
+    /* 877F EE EA 05    */ inc wUnk05EA
+
+@refresh:
+    /* 8782 C6 84       */ dec zUnk84
+
+@draw_remaining:
+    /* 8784 AD EA 05    */ lda wUnk05EA
+    /* 8787 85 00       */ sta zR00
+    /* 8789 A9 02       */ lda #$02
+    /* 878B 85 01       */ sta zR01
+    /* 878D A9 11       */ lda #<(wUnk0310+1)
+    /* 878F 85 08       */ sta zR08
+    /* 8791 A9 03       */ lda #>(wUnk0310+1)
+    /* 8793 85 09       */ sta zR09
+    ; Two decimal tiles at $0311, then one row at pixel offsets Y=$20, X=$B8.
+    /* 8795 20 EA C7    */ jsr format_u8_decimal_tiles
+    /* 8798 A9 20       */ lda #$20
+    /* 879A 85 00       */ sta zR00
+    /* 879C A9 B8       */ lda #$B8
+    /* 879E 85 01       */ sta zR01
+    /* 87A0 20 17 C5    */ jsr GetScreenTilePPUAddr
+    /* 87A3 A6 04       */ ldx zR04
+    /* 87A5 A4 05       */ ldy zR05
+    /* 87A7 A9 22       */ lda #$22
+    /* 87A9 8D 10 03    */ sta wUnk0310
+    ; On overflow EndTransfer drops the queue's inner return, resuming at $87AF.
+    /* 87AC 20 42 C8    */ jsr queue_nametable_rectangle
+
+@cursor:
+    /* 87AF A9 02       */ lda #$02
+    /* 87B1 85 39       */ sta zSpriteAttrOverride
+    /* 87B3 20 1B 8C    */ jsr LOC_06_8C1B
+    /* 87B6 4C 23 8D    */ jmp LOC_06_8D23
+
+; Purpose: Stage the palette and advance $84, shared by the JMPs
+; at $859C, $8678 and $86E3. Only the phase changes here.
+; Inputs: PRG 6, phase 8 on known paths. No register or flag inputs.
+; Outputs: Phase 9, A=0, X=Y=$24, N=Z=0, C/V preserved.
+; Side effects: $B58C sets $05F4=6 and copies $24 bytes from $BA2F
+; to wPpuScriptBuffer via MemCopy ($00..05). RTS to inherited frame.
+stage_palette_and_advance_phase:
+    /* 87B9 20 8C B5    */ jsr LOC_06_B58C
+    /* 87BC E6 84       */ inc zUnk84
+    /* 87BE 60          */ rts
+
+; Purpose: Clear player unit +$12 unless it is $FF. Standalone
+; code after RTS. No caller identified, runtime use unknown.
+; Inputs: PRG 6, PID-zero terminated sBlueUnits. No register/flag inputs.
+; Outputs: zR02 points to terminator, A=Y=0, Z=1, N=0, X unchanged.
+; C/V from last pointer addition, unchanged if empty.
+; Side effects: Clears even $F0. No count guard or roster mirror write.
+; Balanced JSRs to IncR02ByA. Ordinary RTS to supplied return.
+clear_non_ff_player_status:
+    /* 87BF A9 90       */ lda #<sBlueUnits
+    /* 87C1 85 02       */ sta zR02
+    /* 87C3 A9 6A       */ lda #>sBlueUnits
+    /* 87C5 85 03       */ sta zR03
+    /* 87C7 D0 11       */ bne @test
+
+@unit:
+    /* 87C9 A0 12       */ ldy #Unit.unk_12
+    /* 87CB B1 02       */ lda (zR02), Y
+    /* 87CD C9 FF       */ cmp #$FF
+    /* 87CF F0 04       */ beq @next
+    /* 87D1 A9 00       */ lda #$00
+    /* 87D3 91 02       */ sta (zR02), Y
+
+@next:
+    /* 87D5 A9 1B       */ lda #_sizeof_Unit
+    /* 87D7 20 84 C3    */ jsr IncR02ByA
+
+@test:
+    /* 87DA A0 00       */ ldy #Unit.pid
+    /* 87DC B1 02       */ lda (zR02), Y
+    /* 87DE D0 E9       */ bne @unit
+    /* 87E0 60          */ rts
+
+; Purpose: Step 6 phase 9. Tick the fade or restore view and start step 7.
+; Inputs: PRG and zBank29=6, $05F4, saved view, CHR mask. No register
+; or flag inputs. Inherit the frame return through both Switch calls.
+; Outputs: Nonzero countdown tails to bank 4 slot 2 even on its last
+; tick. At zero clear depth and phase, advance $24, A=0, N=Z=0, X/Y/C/V intact.
+; Side effects: Fade uses $44..46, $04D8 script and $22. Far RTS via
+; $CA19, A=6, X/Y/flags volatile. Restore writes $63/64, $59/5A, MMC4
+; low CHR registers and audio request 0, then RTS to frame.
+finish_roster_fade:
+    /* 87E1 AD F4 05    */ lda wUnk05F4
+    /* 87E4 F0 09       */ beq @restore
+    /* 87E6 A9 02       */ lda #$02
+    /* 87E8 85 44       */ sta zFarFuncNum
+    /* 87EA A9 04       */ lda #$04
+    /* 87EC 4C FA C9    */ jmp CallFarFunc
+
+@restore:
+    /* 87EF AD 6F 76    */ lda sSavedMapViewRow
+    /* 87F2 85 63       */ sta zMapViewRow
+    /* 87F4 AD 70 76    */ lda sSavedMapViewColumn
+    /* 87F7 85 64       */ sta zMapViewColumn
+    /* 87F9 A9 1A       */ lda #$1A
+    /* 87FB 20 AE C9    */ jsr SwapLoChrBankA
+    ; A already includes zChrBankOrMask.
+    /* 87FE 20 B6 C9    */ jsr SwapLoChrBankB
+    /* 8801 A9 01       */ lda #$01
+    /* 8803 8D F0 06    */ sta wAudioRequest0
+    /* 8806 A9 00       */ lda #$00
+    /* 8808 8D CE 05    */ sta wWindowDepth
+    /* 880B 85 84       */ sta zUnk84
+    /* 880D E6 24       */ inc zGameplayStep
+    /* 880F 60          */ rts
+
+; Purpose: Step 6 phase $0A. Draw markers, wait and test repeat input.
+; Inputs: PRG and zBank29=6, roster, depth, $18. Op 6 requires Y=depth
+; at service after drawing. No register or flag inputs to selection.
+; Outputs: Idle plus input selects 7 and decrements depth without a guard.
+; Side effects: $8D23 and $8C1B use sprites in bank 8. Active window
+; drops $8815 and yields through bank $0B. Otherwise tail to cursor.
+; Inherited frame return, $97/$44..46 and A/X/Y/flags volatile.
+wait_for_roster_detail_input:
+    /* 8810 20 23 8D    */ jsr LOC_06_8D23
+    /* 8813 20 5C E6    */ jsr service_window_or_return
+    /* 8816 A5 18       */ lda zInputRepeat
+    /* 8818 F0 07       */ beq @cursor
+    /* 881A A9 07       */ lda #$07
+    /* 881C 85 84       */ sta zUnk84
+    /* 881E CE CE 05    */ dec wWindowDepth
+
+@cursor:
+    /* 8821 4C 1B 8C    */ jmp LOC_06_8C1B
+
+; Purpose: Step 6 phase $0C. Resume the map point after window close.
+; Inputs: PRG 6, inherited frame return. No register or flag inputs.
+; Outputs: A=3, N=Z=0. X/Y/C/V preserved.
+; Side effects: Write $84 only. RTS to frame.
+resume_roster_map_point:
+    /* 8824 A9 03       */ lda #$03
+    /* 8826 85 84       */ sta zUnk84
+    /* 8828 60          */ rts
+
+; Purpose: Step 6 phase $0D. Open layout 4 and expose the underlying cell.
+; Inputs: PRG and zBank29=6, sUnitBuf, map view, transfer state.
+; No register or flag inputs. Layout 4 selects sUnitBuf via $74/75.
+; Outputs: Advance to $0E. $B85B calculates $0503/02 from unit and view.
+; Side effects: Bank $0B slot 1, window state, $44..46, unit position
+; scratch, map cell and transfer queue. A/X/Y/flags volatile.
+; Tail RTS to frame. Layout JSR returns locally through $CA19.
+open_unit_layout_and_show_cell:
+    /* 8829 E6 84       */ inc zUnk84
+    /* 882B A9 04       */ lda #$04
+    /* 882D 20 90 E6    */ jsr dispatch_window_layout
+    /* 8830 20 FF BA    */ jsr LOC_06_BAFF
+    /* 8833 20 78 B8    */ jsr LOC_06_B878
+    /* 8836 4C 5B B8    */ jmp LOC_06_B85B
+
+; Purpose: Step 6 phase $0E. Wait, enable item checks and open layout $0A.
+; Inputs: PRG and zBank29=6, window state, unit. Op 6 needs Y=depth.
+; Outputs: Busy holds. Idle advances to $0F and increments $05E2.
+; Side effects: Busy drops $883B. Both paths tail through bank $0B
+; to frame. Window state, $97, $44..46 and A/X/Y/flags volatile.
+wait_and_open_layout_0a:
+    /* 8839 20 5C E6    */ jsr service_window_or_return
+    /* 883C E6 84       */ inc zUnk84
+    /* 883E EE E2 05    */ inc wWindowItemCheckPending
+    /* 8841 A9 0A       */ lda #$0A
+    /* 8843 4C 90 E6    */ jmp dispatch_window_layout
+
+; Purpose: Step 6 phase $0F. Poll unit window and handle repeat input.
+; Inputs: PRG and zBank29=6, $18, window and unit sprite state.
+; Op 6 needs Y=depth. No input flags. Active service drops $8848.
+; Outputs: Idle A/Select mask -> $10, else B/directions -> $0B
+; with continuation $13. Otherwise hold. Inherit frame return.
+; Side effects: $B971 uses $05DD=0 and bank $0B slot 3. Window
+; close or audio and script requests. $97/$44..46 and A/X/Y/flags
+; volatile. Ordinary RTS or window yield to frame.
+handle_unit_window_input:
+    /* 8846 20 5C E6    */ jsr service_window_or_return
+    /* 8849 20 71 B9    */ jsr LOC_06_B971
+    /* 884C A5 18       */ lda zInputRepeat
+    /* 884E 29 A0       */ and #$A0
+    /* 8850 F0 07       */ beq @other_buttons
+    ; An empty stack makes the close request a no-op, still advance.
+    /* 8852 20 6E E6    */ jsr request_window_close
+    /* 8855 E6 84       */ inc zUnk84
+    /* 8857 D0 15       */ bne @done
+
+@other_buttons:
+    /* 8859 A5 18       */ lda zInputRepeat
+    /* 885B 29 4F       */ and #$4F
+    /* 885D F0 0F       */ beq @done
+
+; Shared tail: $8884 branches here on new input, bypassing
+; the repeat tests. No incoming register or flag dependency.
+@return_via_windows:
+    /* 885F 20 99 F1    */ jsr request_audio_slot_1_bit_1
+    /* 8862 A9 01       */ lda #$01
+    /* 8864 85 22       */ sta zPpuScriptRequest
+    /* 8866 A9 13       */ lda #$13
+    /* 8868 85 26       */ sta zUnk26
+    /* 886A A9 0B       */ lda #$0B
+    /* 886C 85 84       */ sta zUnk84
+
+@done:
+    /* 886E 60          */ rts
+
+; Purpose: Step 6 phase $12. Draw optional unit info and test new input.
+; Inputs: PRG and zBank29=6, window state, $05E4, $14. Op 6 needs
+; Y=depth. No input flags. Active service drops $8871 and yields.
+; Outputs: Idle holds without new input, else branch to $885F.
+; Side effects: Unless $05E4=$FF, bank $0A slot 1 draws sprites
+; and returns via $CA19. Window state, $97, $44..46, A/X/Y/flags
+; volatile. Shared audio/script path or ordinary RTS to frame.
+wait_for_unit_info_input:
+    /* 886F 20 5C E6    */ jsr service_window_or_return
+    /* 8872 AD E4 05    */ lda wUnitInfoIndex
+    /* 8875 C9 FF       */ cmp #$FF
+    ; The sentinel skips drawing but still permits the new-input test.
+    /* 8877 F0 09       */ beq @input
+    /* 8879 A9 01       */ lda #$01
+    /* 887B 85 44       */ sta zFarFuncNum
+    /* 887D A9 0A       */ lda #$0A
+    /* 887F 20 FA C9    */ jsr CallFarFunc
+
+@input:
+    /* 8882 A5 14       */ lda zInputNew
+    /* 8884 D0 D9       */ bne handle_unit_window_input@return_via_windows
+    /* 8886 60          */ rts
+
+; Purpose: Step 6 phase $13. Restore the unit cell and resume the point.
+; Inputs: PRG 6, $74/75 unit, $0500/01 coordinates, map and queue.
+; No register or flag inputs. Inherited frame return.
+; Outputs: A=3, N=Z=0, X/Y/C/V volatile. Set $84=3.
+; Side effects: $B89A updates unit +$06/+$10/+$11, map and
+; tile/attribute transfers. RTS to frame.
+restore_unit_cell_and_resume:
+    /* 8887 20 9A B8    */ jsr LOC_06_B89A
+    /* 888A A9 03       */ lda #$03
+    /* 888C 85 84       */ sta zUnk84
+    /* 888E 60          */ rts
+
 ; Address-only anchors in PRG $06. Their bytes remain in BASE_BANK.
-    .orga $86D5
-LOC_06_86D5:
-    .orga $87B9
-LOC_06_87B9:
-    .orga $87E1
-LOC_06_87E1:
-    .orga $8810
-LOC_06_8810:
-    .orga $8824
-LOC_06_8824:
-    .orga $8829
-LOC_06_8829:
-    .orga $8839
-LOC_06_8839:
-    .orga $8846
-LOC_06_8846:
-    .orga $886F
-LOC_06_886F:
-    .orga $8887
-LOC_06_8887:
     .orga $8890
 LOC_06_8890:
     .orga $8923
@@ -580,6 +912,16 @@ LOC_06_89EF:
 LOC_06_8A92:
     .orga $8AE8
 LOC_06_8AE8:
+    .orga $8BBA
+LOC_06_8BBA:
+    .orga $8BC3
+LOC_06_8BC3:
+    .orga $8C1B
+LOC_06_8C1B:
+    .orga $8CE9
+LOC_06_8CE9:
+    .orga $8D23
+LOC_06_8D23:
     .orga $A122
 LOC_06_A122:
     .orga $A311
@@ -610,5 +952,15 @@ LOC_06_B757:
 LOC_06_B771:
     .orga $B7EE
 LOC_06_B7EE:
+    .orga $B85B
+LOC_06_B85B:
+    .orga $B878
+LOC_06_B878:
+    .orga $B89A
+LOC_06_B89A:
+    .orga $B971
+LOC_06_B971:
     .orga $B97F
 LOC_06_B97F:
+    .orga $BAFF
+LOC_06_BAFF:
