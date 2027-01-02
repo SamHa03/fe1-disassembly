@@ -20,12 +20,12 @@ GameplayStepHandlers:
     /* 840D 11 85    */ .dw load_enemy_units_and_advance ; $04
     /* 840F 27 85    */ .dw dispatch_map_pan ; $05
     /* 8411 BD 85    */ .dw dispatch_step_06_phase ; $06
-    /* 8413 90 88    */ .dw LOC_06_8890 ; $07
-    /* 8415 23 89    */ .dw LOC_06_8923 ; $08
-    /* 8417 34 89    */ .dw LOC_06_8934 ; $09
-    /* 8419 4C 89    */ .dw LOC_06_894C ; $0A
-    /* 841B 4F 89    */ .dw LOC_06_894F ; $0B
-    /* 841D 57 89    */ .dw LOC_06_8957 ; $0C
+    /* 8413 90 88    */ .dw deploy_roster_and_load_map_units ; $07
+    /* 8415 23 89    */ .dw partition_excluded_units ; $08
+    /* 8417 34 89    */ .dw render_map_and_center_point ; $09
+    /* 8419 4C 89    */ .dw advance_gameplay_step ; $0A
+    /* 841B 4F 89    */ .dw check_opening_map_events ; $0B
+    /* 841D 57 89    */ .dw dispatch_step_0c_phase ; $0C
     /* 841F AC B5    */ .dw LOC_06_B5AC ; $0D
     /* 8421 71 B7    */ .dw LOC_06_B771 ; $0E
     /* 8423 EE B7    */ .dw LOC_06_B7EE ; $0F
@@ -344,7 +344,7 @@ dispatch_map_pan:
 ; frame return (ordinary RTS to $C14B), with no local continuation.
 dispatch_step_06_phase:
     /* 85BD 20 88 C2    */ jsr ClearOamBuf
-    /* 85C0 20 EF 89    */ jsr LOC_06_89EF
+    /* 85C0 20 EF 89    */ jsr tick_sprite_blink
     /* 85C3 A9 00       */ lda #0
     /* 85C5 85 37       */ sta zSpriteIt
     /* 85C7 A5 84       */ lda zUnk84
@@ -893,41 +893,393 @@ restore_unit_cell_and_resume:
     /* 888C 85 84       */ sta zUnk84
     /* 888E 60          */ rts
 
-; Address-only anchors in PRG $06. Their bytes remain in BASE_BANK.
+; $888F remains in BASE_BANK. No proven owner for the isolated $60.
     .orga $8890
-LOC_06_8890:
-    .orga $8923
-LOC_06_8923:
-    .orga $8934
-LOC_06_8934:
-    .orga $894C
-LOC_06_894C:
-    .orga $894F
-LOC_06_894F:
-    .orga $8957
-LOC_06_8957:
-    .orga $89EF
-LOC_06_89EF:
+
+; Purpose: Step 7. Deploy the selected roster in place, then load map units.
+; Inputs: PRG and zBank29=6, working frame signal, sMapNum, blue records,
+; PID-zero terminated roster and enough coordinate pairs outside map 1.
+; No register or flag inputs. Inherit $C14A through the primary Switch.
+; Outputs: $05EA counts $FF plus $F0, $66=0, step 8. A=zPPUCTRL,
+; X=$1B, Y=0, N=Z=0, C/V from the sum. Ordinary RTS to $0F:$C14B.
+; Side effects: Blank display, clear nametables, OAM and scroll shadows.
+; Disable NMI, then enable it with rendering still off. Far calls via
+; $CA19 restore PRG 6. Uses $00..05, $12, $44..46, $72..77, sUnitBuf,
+; $7730, blue records and map cells. No input, window or scroll service.
+deploy_roster_and_load_map_units:
+    /* 8890 20 3E C7    */ jsr ClearDisableDisplay
+    /* 8893 20 73 C7    */ jsr SetApplyDisableNmi
+    /* 8896 AD 74 76    */ lda sMapNum
+    /* 8899 C9 01       */ cmp #$01
+    ; Map 1 bypasses the roster and its coordinate stream.
+    /* 889B F0 68       */ beq @load_map_units
+    /* 889D A9 00       */ lda #$00
+    /* 889F 85 44       */ sta zFarFuncNum
+    /* 88A1 A9 08       */ lda #$08
+    ; Bank 8 slot 0 (FN0_BA7A). Skip the limit byte at $72/73.
+    /* 88A3 20 FA C9    */ jsr CallFarFunc
+    /* 88A6 A5 72       */ lda zUnitPtr72
+    /* 88A8 18          */ clc
+    /* 88A9 69 01       */ adc #$01
+    /* 88AB 85 72       */ sta zUnitPtr72
+    /* 88AD 90 02       */ bcc @begin
+    /* 88AF E6 73       */ inc zUnitPtr72+1
+
+@begin:
+    /* 88B1 A0 00       */ ldy #$00
+
+@next_pid:
+    /* 88B3 8C 30 77    */ sty sUnk7730
+    /* 88B6 20 11 F1    */ jsr GetPlayerUnitsInR00
+    /* 88B9 B9 31 77    */ lda sRosterPids, Y
+    /* 88BC F0 47       */ beq @load_map_units
+    ; Assumes a match. Carry ignored even if $00 points to the terminator.
+    /* 88BE 20 9E F0    */ jsr FindUnitByPid
+    /* 88C1 A0 12       */ ldy #Unit.unk_12
+    /* 88C3 B1 00       */ lda (zR00), Y
+    /* 88C5 D0 06       */ bne @place
+    ; Zero becomes $F0. Skip placement without consuming a coordinate.
+    /* 88C7 A9 F0       */ lda #$F0
+    /* 88C9 91 00       */ sta (zR00), Y
+    /* 88CB D0 32       */ bne @advance
+
+    ; Any nonzero result qualifies. Clear the entire deployment byte.
+@place:
+    /* 88CD A5 00       */ lda zR00
+    /* 88CF 85 74       */ sta zUnitLoadDst
+    /* 88D1 A5 01       */ lda zR01
+    /* 88D3 85 75       */ sta zUnitLoadDst+1
+    /* 88D5 A0 12       */ ldy #Unit.unk_12
+    /* 88D7 A9 00       */ lda #$00
+    /* 88D9 91 74       */ sta (zUnitLoadDst), Y
+    /* 88DB A9 01       */ lda #$01
+    /* 88DD 85 44       */ sta zFarFuncNum
+    /* 88DF A9 08       */ lda #$08
+    ; Bank 8 slot 1 (FN1_BA93). Y/X to unit and $04/05.
+    /* 88E1 20 FA C9    */ jsr CallFarFunc
+    ; Get old cell in A and its address in $00/01. Replace with JID*2.
+    /* 88E4 20 1B A9    */ jsr LOC_06_A91B
+    /* 88E7 A0 06       */ ldy #Unit.cell
+    /* 88E9 91 74       */ sta (zUnitLoadDst), Y
+    /* 88EB A0 01       */ ldy #Unit.jid
+    /* 88ED B1 74       */ lda (zUnitLoadDst), Y
+    /* 88EF 0A          */ asl A
+    /* 88F0 A0 00       */ ldy #$00
+    /* 88F2 91 00       */ sta (zR00), Y
+    /* 88F4 A5 72       */ lda zUnitPtr72
+    /* 88F6 18          */ clc
+    /* 88F7 69 02       */ adc #$02
+    /* 88F9 85 72       */ sta zUnitPtr72
+    /* 88FB 90 02       */ bcc @advance
+    /* 88FD E6 73       */ inc zUnitPtr72+1
+
+@advance:
+    /* 88FF AC 30 77    */ ldy sUnk7730
+    /* 8902 C8          */ iny
+    /* 8903 10 AE       */ bpl @next_pid
+
+    ; Bank 8 slot 2 (LoadMapPlayerUnits) also runs on map 1.
+@load_map_units:
+    /* 8905 A9 02       */ lda #$02
+    /* 8907 85 44       */ sta zFarFuncNum
+    /* 8909 A9 08       */ lda #$08
+    /* 890B 20 FA C9    */ jsr CallFarFunc
+    ; Counts include the PID-zero record. $02 counts $FF and $04 counts $F0.
+    /* 890E 20 B3 B8    */ jsr LOC_06_B8B3
+    /* 8911 A5 02       */ lda zR02
+    /* 8913 18          */ clc
+    /* 8914 65 04       */ adc zR04
+    /* 8916 8D EA 05    */ sta wUnk05EA
+    /* 8919 A9 00       */ lda #$00
+    /* 891B 85 66       */ sta zUnk65+1
+
+    ; Shared tail. Step 8 branches here from $8929 when $05EA is zero.
+@enable_nmi_and_advance:
+    /* 891D 20 7D C7    */ jsr SetApplyEnableNmi
+    /* 8920 E6 24       */ inc zGameplayStep
+    /* 8922 60          */ rts
+
+; Purpose: Step 8. Move $FF/$F0 records behind the active units.
+; Inputs: PRG and zBank29=6, terminated blue array, $05EA marker count.
+; No register or flag inputs. Inherit the main-loop return at $C14A.
+; Outputs: Step 9, NMI enabled. Zero count returns via $891D with
+; A=zPPUCTRL, X/Y/C/V intact. Far path returns A=6, X/Y/C/V volatile.
+; N=Z=0 on either return. Rendering stays off.
+; Side effects: $2000/$2002, $CD. Bank 2 slot 0 ($A9BF) uses $00..05,
+; $44..46, $65/66, $72/73, $78/79, sUnitBuf and $05EA. It rotates
+; marked records, processes the boundary and advances $24 itself.
+; Tail JMP via $CA19 restores PRG 6 and returns directly to $C14B.
+partition_excluded_units:
+    /* 8923 20 73 C7    */ jsr SetApplyDisableNmi
+    /* 8926 AD EA 05    */ lda wUnk05EA
+    /* 8929 F0 F2       */ beq deploy_roster_and_load_map_units@enable_nmi_and_advance
+    /* 892B A9 00       */ lda #$00
+    /* 892D 85 44       */ sta zFarFuncNum
+    /* 892F A9 02       */ lda #$02
+    /* 8931 4C FA C9    */ jmp CallFarFunc
+
+; Purpose: Step 9. Set up map rendering and center the map point.
+; Inputs: PRG 6, view row/column, map, PPU and frame state.
+; No register or flag inputs. Inherit $C14A.
+; Outputs: Point = post-setup view + 8 per axis, phase 0, step $0A.
+; A=0, N=Z=0, C/V from row addition, X/Y volatile. RTS to frame.
+; Side effects: $A78B prepares nametables, scroll, CHR and display,
+; may clamp the view column to 16, requests script 1 and pauses CHR
+; animation. Uses rendering scratch and waits on frame signals.
+render_map_and_center_point:
+    /* 8934 20 8B A7    */ jsr LOC_06_A78B
+    /* 8937 A5 64       */ lda zMapViewColumn
+    /* 8939 18          */ clc
+    /* 893A 69 08       */ adc #$08
+    /* 893C 85 8F       */ sta zMapPointColumn
+    /* 893E A5 63       */ lda zMapViewRow
+    /* 8940 18          */ clc
+    /* 8941 69 08       */ adc #$08
+    /* 8943 85 8E       */ sta zMapPointRow
+    /* 8945 A9 00       */ lda #$00
+    /* 8947 85 84       */ sta zUnk84
+    /* 8949 E6 24       */ inc zGameplayStep
+    /* 894B 60          */ rts
+
+; Purpose: Step $0A and shared advance path for step $0B.
+; Inputs: PRG 6, $24, inherited frame. No register or flag inputs.
+; Outputs: Next step, N/Z from INC. A/X/Y/C/V unchanged.
+; Side effects: Write only $24. RTS to frame in both cases.
+advance_gameplay_step:
+    /* 894C E6 24       */ inc zGameplayStep
+    /* 894E 60          */ rts
+
+; Purpose: Step $0B. Bypass or service opening map events.
+; Inputs: PRG 6, $60, turn, map and event phase $053E. No incoming
+; registers or flags required. Inherit $C14A.
+; Outputs: Nonzero $60 branches to $894C with A=$60. Otherwise
+; $03:$99E6 may hold or advance to $0C. A=6, N=Z=0 after $C027.
+; Side effects: Event path uses unit, text, sprite and audio state.
+; X/Y/C/V volatile there. The trampoline forces PRG 6, RTS to frame.
+check_opening_map_events:
+    /* 894F A5 60       */ lda zUnk60
+    /* 8951 D0 F9       */ bne advance_gameplay_step
+    /* 8953 20 27 C0    */ jsr far_call_map_events
+    /* 8956 60          */ rts
+
+; Purpose: Step $0C. Tail-dispatch a gameplay phase via $84.
+; Inputs: PRG 6, $05ED, $8B/$8C, phase normally $00..$43.
+; No register or flag inputs to selection. Preserve inherited $C14A.
+; Outputs: A=target high, X unchanged. Y=$05ED if nonzero, else
+; zero or old blink phase on reload. N/Z from Y, C=phase bit 7,
+; V unchanged. Ordinary target RTS resumes at $0F:$C14B.
+; Side effects: Hide OAM sprites and tick blink only outside the
+; battle scene. Switch consumes $8966, uses $0C..0F and jumps via
+; the inline words. No bounds check or local return after Switch.
+dispatch_step_0c_phase:
+    /* 8957 AC ED 05    */ ldy wBattleSceneState
+    /* 895A D0 06       */ bne @dispatch
+    /* 895C 20 88 C2    */ jsr ClearOamBuf
+    /* 895F 20 EF 89    */ jsr tick_sprite_blink
+
+@dispatch:
+    /* 8962 A5 84       */ lda zUnk84
+    /* 8964 20 4C C3    */ jsr Switch
+
+; $00..$43 physical slots, 62 distinct overlay targets in PRG 6.
+; $2F..$34 repeat $13..$18. Reachability varies by phase.
+GameplayStep0CPhases:
+    /* 8967 03 8A       */ .dw LOC_06_8A03 ; $00
+    /* 8969 24 8A       */ .dw LOC_06_8A24 ; $01
+    /* 896B 67 8A       */ .dw LOC_06_8A67 ; $02
+    /* 896D E8 8A       */ .dw LOC_06_8AE8 ; $03
+    /* 896F 95 8B       */ .dw LOC_06_8B95 ; $04
+    /* 8971 B8 8C       */ .dw LOC_06_8CB8 ; $05
+    /* 8973 D8 8C       */ .dw LOC_06_8CD8 ; $06
+    /* 8975 61 8D       */ .dw LOC_06_8D61 ; $07
+    /* 8977 72 8E       */ .dw LOC_06_8E72 ; $08
+    /* 8979 0B 8F       */ .dw LOC_06_8F0B ; $09
+    /* 897B 63 8F       */ .dw LOC_06_8F63 ; $0A
+    /* 897D A2 8F       */ .dw LOC_06_8FA2 ; $0B
+    /* 897F E4 8F       */ .dw LOC_06_8FE4 ; $0C
+    /* 8981 17 90       */ .dw LOC_06_9017 ; $0D
+    /* 8983 23 90       */ .dw LOC_06_9023 ; $0E
+    /* 8985 42 90       */ .dw LOC_06_9042 ; $0F
+    /* 8987 5D 90       */ .dw LOC_06_905D ; $10
+    /* 8989 06 91       */ .dw LOC_06_9106 ; $11
+    /* 898B 42 91       */ .dw LOC_06_9142 ; $12
+    /* 898D D7 91       */ .dw LOC_06_91D7 ; $13
+    /* 898F E1 92       */ .dw LOC_06_92E1 ; $14
+    /* 8991 EA 92       */ .dw LOC_06_92EA ; $15
+    /* 8993 0B 93       */ .dw LOC_06_930B ; $16
+    /* 8995 16 93       */ .dw LOC_06_9316 ; $17
+    /* 8997 0A B1       */ .dw LOC_06_B10A ; $18
+    /* 8999 97 93       */ .dw LOC_06_9397 ; $19
+    /* 899B D4 93       */ .dw LOC_06_93D4 ; $1A
+    /* 899D E5 93       */ .dw LOC_06_93E5 ; $1B
+    /* 899F 25 94       */ .dw LOC_06_9425 ; $1C
+    /* 89A1 4C 94       */ .dw LOC_06_944C ; $1D
+    /* 89A3 79 95       */ .dw LOC_06_9579 ; $1E
+    /* 89A5 9A 99       */ .dw LOC_06_999A ; $1F
+    /* 89A7 5F A1       */ .dw LOC_06_A15F ; $20
+    /* 89A9 8D A1       */ .dw LOC_06_A18D ; $21
+    /* 89AB C8 AE       */ .dw LOC_06_AEC8 ; $22
+    /* 89AD F6 AE       */ .dw LOC_06_AEF6 ; $23
+    /* 89AF 1E AF       */ .dw LOC_06_AF1E ; $24
+    /* 89B1 30 AF       */ .dw LOC_06_AF30 ; $25
+    /* 89B3 66 AF       */ .dw LOC_06_AF66 ; $26
+    /* 89B5 88 AF       */ .dw LOC_06_AF88 ; $27
+    /* 89B7 92 AF       */ .dw LOC_06_AF92 ; $28
+    /* 89B9 B8 AF       */ .dw LOC_06_AFB8 ; $29
+    /* 89BB FA AF       */ .dw LOC_06_AFFA ; $2A
+    /* 89BD 08 B0       */ .dw LOC_06_B008 ; $2B
+    /* 89BF 38 B0       */ .dw LOC_06_B038 ; $2C
+    /* 89C1 4E B0       */ .dw LOC_06_B04E ; $2D
+    /* 89C3 EA B0       */ .dw LOC_06_B0EA ; $2E
+    /* 89C5 D7 91       */ .dw LOC_06_91D7 ; $2F
+    /* 89C7 E1 92       */ .dw LOC_06_92E1 ; $30
+    /* 89C9 EA 92       */ .dw LOC_06_92EA ; $31
+    /* 89CB 0B 93       */ .dw LOC_06_930B ; $32
+    /* 89CD 16 93       */ .dw LOC_06_9316 ; $33
+    /* 89CF 0A B1       */ .dw LOC_06_B10A ; $34
+    /* 89D1 F3 B0       */ .dw LOC_06_B0F3 ; $35
+    /* 89D3 F7 B3       */ .dw LOC_06_B3F7 ; $36
+    /* 89D5 C2 B2       */ .dw LOC_06_B2C2 ; $37
+    /* 89D7 49 B3       */ .dw LOC_06_B349 ; $38
+    /* 89D9 DC 8F       */ .dw LOC_06_8FDC ; $39
+    /* 89DB C5 B2       */ .dw LOC_06_B2C5 ; $3A
+    /* 89DD CE B2       */ .dw LOC_06_B2CE ; $3B
+    /* 89DF 90 93       */ .dw LOC_06_9390 ; $3C
+    /* 89E1 F7 A5       */ .dw LOC_06_A5F7 ; $3D
+    /* 89E3 BE A6       */ .dw LOC_06_A6BE ; $3E
+    /* 89E5 C4 A6       */ .dw LOC_06_A6C4 ; $3F
+    /* 89E7 03 A7       */ .dw LOC_06_A703 ; $40
+    /* 89E9 C8 90       */ .dw LOC_06_90C8 ; $41
+    /* 89EB 14 A7       */ .dw LOC_06_A714 ; $42
+    /* 89ED 0C 90       */ .dw LOC_06_900C ; $43
+
+; Purpose: Tick sprite visibility timing for $85C0 and $895F.
+; Inputs: PRG 6, $8B countdown and $8C phase (0/1, unchecked).
+; Outputs: X/C/V unchanged. Nonzero DEC preserves A/Y, N/Z from DEC.
+; On expiry Y=old phase, A=new phase, N/Z from EOR. Ordinary RTS.
+; Side effects: Zero on entry wraps to $FF. On expiry reload from
+; the old phase and toggle bit 0. $AA10 skips drawing when $8C=0.
+tick_sprite_blink:
+    /* 89EF C6 8B       */ dec zUnk8B
+    /* 89F1 D0 0D       */ bne @done
+    /* 89F3 A4 8C       */ ldy zSpriteBlinkPhase
+    /* 89F5 B9 01 8A    */ lda SpriteBlinkReloads, Y
+    /* 89F8 85 8B       */ sta zUnk8B
+    /* 89FA A5 8C       */ lda zSpriteBlinkPhase
+    /* 89FC 49 01       */ eor #$01
+    /* 89FE 85 8C       */ sta zSpriteBlinkPhase
+
+@done:
+    /* 8A00 60          */ rts
+
+SpriteBlinkReloads:
+    /* 8A01 10 08       */ .db $10, $08
+
+; Address-only anchors in PRG $06. Their bytes remain in BASE_BANK.
+    .orga $8A03
+LOC_06_8A03:
+    .orga $8A24
+LOC_06_8A24:
+    .orga $8A67
+LOC_06_8A67:
     .orga $8A92
 LOC_06_8A92:
     .orga $8AE8
 LOC_06_8AE8:
+    .orga $8B95
+LOC_06_8B95:
     .orga $8BBA
 LOC_06_8BBA:
     .orga $8BC3
 LOC_06_8BC3:
     .orga $8C1B
 LOC_06_8C1B:
+    .orga $8CB8
+LOC_06_8CB8:
+    .orga $8CD8
+LOC_06_8CD8:
     .orga $8CE9
 LOC_06_8CE9:
     .orga $8D23
 LOC_06_8D23:
+    .orga $8D61
+LOC_06_8D61:
+    .orga $8E72
+LOC_06_8E72:
+    .orga $8F0B
+LOC_06_8F0B:
+    .orga $8F63
+LOC_06_8F63:
+    .orga $8FA2
+LOC_06_8FA2:
+    .orga $8FDC
+LOC_06_8FDC:
+    .orga $8FE4
+LOC_06_8FE4:
+    .orga $900C
+LOC_06_900C:
+    .orga $9017
+LOC_06_9017:
+    .orga $9023
+LOC_06_9023:
+    .orga $9042
+LOC_06_9042:
+    .orga $905D
+LOC_06_905D:
+    .orga $90C8
+LOC_06_90C8:
+    .orga $9106
+LOC_06_9106:
+    .orga $9142
+LOC_06_9142:
+    .orga $91D7
+LOC_06_91D7:
+    .orga $92E1
+LOC_06_92E1:
+    .orga $92EA
+LOC_06_92EA:
+    .orga $930B
+LOC_06_930B:
+    .orga $9316
+LOC_06_9316:
+    .orga $9390
+LOC_06_9390:
+    .orga $9397
+LOC_06_9397:
+    .orga $93D4
+LOC_06_93D4:
+    .orga $93E5
+LOC_06_93E5:
+    .orga $9425
+LOC_06_9425:
+    .orga $944C
+LOC_06_944C:
+    .orga $9579
+LOC_06_9579:
+    .orga $999A
+LOC_06_999A:
     .orga $A122
 LOC_06_A122:
+    .orga $A15F
+LOC_06_A15F:
+    .orga $A18D
+LOC_06_A18D:
     .orga $A311
 LOC_06_A311:
+    .orga $A5F7
+LOC_06_A5F7:
+    .orga $A6BE
+LOC_06_A6BE:
+    .orga $A6C4
+LOC_06_A6C4:
+    .orga $A703
+LOC_06_A703:
+    .orga $A714
+LOC_06_A714:
     .orga $A78B
 LOC_06_A78B:
+    .orga $A91B
+LOC_06_A91B:
     .orga $A933
 LOC_06_A933:
     .orga $A9BC
@@ -936,12 +1288,46 @@ LOC_06_A9BC:
 LOC_06_AA61:
     .orga $AA6B
 LOC_06_AA6B:
+    .orga $AEC8
+LOC_06_AEC8:
     .orga $AEF6
 LOC_06_AEF6:
     .orga $AF1E
 LOC_06_AF1E:
+    .orga $AF30
+LOC_06_AF30:
     .orga $AF66
 LOC_06_AF66:
+    .orga $AF88
+LOC_06_AF88:
+    .orga $AF92
+LOC_06_AF92:
+    .orga $AFB8
+LOC_06_AFB8:
+    .orga $AFFA
+LOC_06_AFFA:
+    .orga $B008
+LOC_06_B008:
+    .orga $B038
+LOC_06_B038:
+    .orga $B04E
+LOC_06_B04E:
+    .orga $B0EA
+LOC_06_B0EA:
+    .orga $B0F3
+LOC_06_B0F3:
+    .orga $B10A
+LOC_06_B10A:
+    .orga $B2C2
+LOC_06_B2C2:
+    .orga $B2C5
+LOC_06_B2C5:
+    .orga $B2CE
+LOC_06_B2CE:
+    .orga $B349
+LOC_06_B349:
+    .orga $B3F7
+LOC_06_B3F7:
     .orga $B58C
 LOC_06_B58C:
     .orga $B5AC
@@ -958,6 +1344,8 @@ LOC_06_B85B:
 LOC_06_B878:
     .orga $B89A
 LOC_06_B89A:
+    .orga $B8B3
+LOC_06_B8B3:
     .orga $B971
 LOC_06_B971:
     .orga $B97F

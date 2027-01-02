@@ -121,6 +121,7 @@
     zMapTileRecordsLeft    = $0089 ; 2 then 1 selects the first then second tile record
     zMapAttributesPending = $008A ; any nonzero value schedules both attribute records
     zUnk8B       = $008B
+    zSpriteBlinkPhase = $008C ; $89EF toggles bit 0, $AA10 draws on nonzero.
     zMapPointRow    = $008E ; View row + 8 at $06:$85AB, also used for unit Y.
     zMapPointColumn = $008F ; View column + 8 at $06:$85A4, also used for unit X.
 
@@ -374,6 +375,7 @@
     wWindowLayout   = $05E8 ; Bank $0B layout selector, table at $8006.
 
     wUnk05EA   = $05EA
+    wBattleSceneState = $05ED ; Nonzero gates OAM clear and blink at $8957.
     wUnitRestoreStep = $05EE ; $0B:$9F16 selector during gameplay step 2. Reused elsewhere.
 
     wInputDelayCnt = $05F1
